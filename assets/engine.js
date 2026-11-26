@@ -73,7 +73,10 @@ function budgetAnalysis(config,budget){
  let probability=q*success(p,n),expectedSpent=a.cost*success(p,n)/p;
  if(q<1)for(let k=1;k<=n;){
   const m=Math.floor((budget-k*a.cost)/lockedCost),last=Math.min(n,Math.floor((budget-m*lockedCost)/a.cost));
-  const mass=(p>=1?(k===1?1:0):Math.exp((k-1)*Math.log1p(-p)))*success(p,last-k+1),v=success(a.lockedProbability,m);
+  const tail=p>=1?(k===1?1:0):Math.exp((k-1)*Math.log1p(-p));
+  // Remaining mass below machine precision cannot affect the displayed probability.
+  if(tail<Number.EPSILON)break;
+  const mass=tail*success(p,last-k+1),v=success(a.lockedProbability,m);
   probability+=(1-q)*mass*v;expectedSpent+=(1-q)*mass*lockedCost*v/a.lockedProbability;k=last+1;
  }
  return{probability:Math.max(0,Math.min(1,probability)),meanGold:a.meanGold,expectedSpent};

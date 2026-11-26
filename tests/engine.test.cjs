@@ -93,3 +93,8 @@ test('budget success uses the whole finite pool and accepts natural multi-line w
  near(E.budgetAnalysis(cfg,0).probability,0);near(E.budgetAnalysis(cfg,0).expectedSpent,0);
  near(E.budgetAnalysis({...cfg,start:'first'},2).probability,.75);
 });
+test('large affordable attempt counts do not block the reference comparison',()=>{
+ const {performance}=require('node:perf_hooks'),targets=[];function build(a=[],start=0){for(let i=start;i<3;i++){const next=[...a,['S','A','B'][i]];targets.push(next);if(next.length<3)build(next,i);}}build();
+ const start=performance.now();for(let n=0;n<3;n++)for(const goals of targets){const r=E.budgetAnalysis({pool:68,preferred:7,cost:1,lockMultiplier:1,goals},1300000);assert.ok(r.probability>=0&&r.probability<=1);}
+ assert.ok(performance.now()-start<2000,'reference calculation must stay responsive at supported low costs');
+});
