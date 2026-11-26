@@ -1,0 +1,73 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const E=require('../assets/engine.js');
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7*Math.max(1,Math.abs(b)),`${a} != ${b}`);
+const pool=Array.from({length:7},(_,i)=>({name:`option${i}`,desc:'test'}));
+
+test('three slots and one lock preserve the entire locked option without duplicates',()=>{
+ let lines=E.rollEngraving([],null,pool,E.seeded(7));
+ assert.equal(lines.length,3);assert.equal(new Set(lines.map(x=>x.name)).size,3);
+ const keep=lines[1];for(let i=0;i<30;i++){
+  lines=E.rollEngraving(lines,1,pool,E.seeded(i+91));
+  assert.deepEqual(lines[1],keep);assert.equal(new Set(lines.map(x=>x.name)).size,3);
+ }
+ assert.throws(()=>E.rollEngraving([],null,pool.slice(0,2),Math.random),/3/);
+});
+test('one through three unordered minimum grade goals, including all C',()=>{
+ const l=[{name:'a',grade:'A',quality:9},{name:'b',grade:'S',quality:2},{name:'c',grade:'S',quality:1}];
+ const wanted=new Set(['a','b','c']);
+ assert.equal(E.meetsGrades(l,['S','A','A'],wanted),true);
+ assert.equal(E.meetsGrades(l,['S','S','S'],wanted),false);
+ assert.equal(E.meetsGrades(l,['C','C','C'],wanted),true);
+ assert.equal(E.meetsGrades(l,['S',null,null],new Set(['b'])),true);
+ assert.equal(E.meetsGrades(l,['S','A','A'],new Set(['a','b'])),false);
+ assert.throws(()=>E.normalizeGoals([{grade:null,quality:1}]),/수치/);
+});
+test('numerical goals belong to grade-goal rows, not physical slot order',()=>{
+ const wanted=new Set(['a','b','c']);
+ const l=[{name:'a',grade:'A',quality:10},{name:'b',grade:'S',quality:3},{name:'c',grade:'A',quality:9}];
+ assert.equal(E.meetsQuality(l,[{grade:'S',quality:3},{grade:'A'},{grade:'A'}],wanted),true);
+ assert.equal(E.meetsQuality(l,[{grade:'S',quality:1},{grade:'A'},{grade:'A'}],wanted),false);
+});
+test('quality rerolls all three numerical tiers but preserves types and grades',()=>{
+ const l=pool.slice(0,3).map((x,i)=>({...x,grade:['S','A','C'][i],quality:10}));
+ const r=E.rollQuality(l,()=>0);
+ assert.deepEqual(r.map(x=>[x.name,x.grade]),l.map(x=>[x.name,x.grade]));
+ assert.deepEqual(r.map(x=>x.quality),[1,1,1]);assert.equal(l[0].quality,10);
+ assert.deepEqual(E.rollQuality(l,()=>.999).map(x=>x.quality),[10,10,10]);
+});
+test('quality X is ignored and thresholds are inclusive',()=>{
+ const q=a=>E.qualityAnalysis(a.map(quality=>({grade:'S',quality})));
+ near(q([3,null,null]).meanBoxes,10/3);
+ near(q([1,null,null]).meanBoxes,10);
+ near(q([3,3,3]).meanBoxes,1000/27);
+ near(q([1,1,null]).meanBoxes,100);
+ near(q([1,1,1]).meanBoxes,1000);
+ near(q([null,null,null]).meanBoxes,0);
+});
+test('finite pool exact costs account for natural multi-line wins and one lock',()=>{
+ const cfg={pool:68,preferred:7,cost:30000,lockMultiplier:10};
+ near(E.gradeAnalysis({...cfg,grades:['S']}).meanGold,1951584.5477489748);
+ near(E.gradeAnalysis({...cfg,grades:['S','S']}).meanGold,35364573.40603295);
+ near(E.gradeAnalysis({...cfg,grades:['S','S','S']}).meanGold,17689851135.342968);
+ near(E.gradeAnalysis({...cfg,grades:['S','A','A']}).lockedProbability,0.000271370420624152);
+ assert.throws(()=>E.gradeAnalysis({...cfg,preferred:2,grades:['C','C','C']}),/선호/);
+});
+test('seeded fast samples agree with analytical cost without iterating failed rolls',()=>{
+ const c={pool:68,preferred:7,cost:30000,lockMultiplier:10,grades:['S','A','A']};
+ const rng=E.seeded(829);let total=0;
+ for(let i=0;i<20000;i++){const r=E.sampleGradeJob(c,rng);total+=r.gold;assert.equal(r.ranks.length,3);}
+ const mean=E.gradeAnalysis(c).meanGold;
+ assert.ok(Math.abs(total/20000/mean-1)<.04);
+});
+test('box accounting distinguishes transfers, cash and inventory and respects budgets',()=>{
+ let a={goldBudget:250000,seraBudget:500,inventory:1};
+ assert.equal(E.purchaseBox(a,{route:'sera',boxGold:250000,boxSera:500}),true);
+ assert.equal(a.inventory,0);assert.equal(a.seraBudget,500);
+ assert.equal(E.purchaseBox(a,{route:'sera',boxGold:250000,boxSera:500}),true);
+ assert.equal(a.seraSpent,500);assert.equal(a.goldBudget,250000);
+ assert.equal(E.purchaseBox(a,{route:'sera',boxGold:250000,boxSera:500}),false);
+ assert.equal(E.purchaseBox(a,{route:'auction',boxGold:250000,boxSera:500}),true);
+ assert.equal(a.auctionGold,250000);assert.equal(a.boxesUsed,3);
+ assert.equal(E.purchaseBox(a,{route:'auction',boxGold:250000,boxSera:500}),false);
+});
