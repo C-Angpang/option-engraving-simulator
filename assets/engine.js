@@ -83,5 +83,53 @@ function purchaseBox(account,settings){
  else{if((account.seraBudget||0)<sera)return false;account.seraBudget-=sera;account.seraSpent=(account.seraSpent||0)+sera;}
  account.boxesUsed=(account.boxesUsed||0)+1;return true;
 }
-return{RANK,GRADES,COSTS,PIECES,normalizeGoals,assignGoals,meetsGrades,meetsQuality,seeded,rollEngraving,rollQuality,gradeAnalysis,sampleGradeJob,qualityAnalysis,purchaseBox,geometric,finite};
+function runEconomy(s){
+ const users=finite(s.users,'유저 수'),days=finite(s.days,'기간',1),saved=finite(s.savedDays,'초기 보유 일수'),samples=finite(s.samples??500,'표본 수',1);
+ if(!Number.isInteger(days)||!Number.isInteger(samples)||days>730||samples>5000)throw new RangeError('기간은 730일, 표본은 5,000개 이내 정수로 입력해 주세요.');
+ const initial=finite(s.initialPct??100,'초기 투자 비율')/100,dailyPct=finite(s.dailyPct??50,'일일 투자 비율')/100,ratio=finite(s.ratio??10,'선호 비율')/100;
+ if(initial>1||dailyPct>1||ratio>1||!ratio)throw new RangeError('비율을 0~100% 범위로 입력해 주세요.');
+ if(!Array.isArray(s.tiers)||s.tiers.reduce((n,t)=>n+finite(t.share,'유저층 비중'),0)>1+1e-9)throw new RangeError('유저층 비중 합계는 100% 이하여야 합니다.');
+ const costs={...COSTS,...s.costs},route=s.route||'sera',boxGold=finite(s.boxGold??250000,'박스 골드 가격',1),boxSera=finite(s.boxSera??500,'박스 세라 가격',1);
+ if(!['sera','auction'].includes(route))throw new RangeError('박스 구매 경로를 확인해 주세요.');
+ const totals={engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0},daily=Array.from({length:days},()=>({...totals})),tiers=[];let initialGold=0,inflow=0;
+ for(let ti=0;ti<s.tiers.length;ti++){
+  const t=s.tiers[ti],income=finite(t.income,'일일 수급'),population=users*t.share,scale=population/samples,goals=normalizeGoals(t.goals),qa=qualityAnalysis(goals);
+  const participation=finite(t.participation??0,'수치 조절 참여율')/100,seraBudget=finite(t.seraBudget??0,'세라 예산'),inventory=finite(t.inventory??0,'보유 박스');
+  if(participation>1||!Number.isInteger(inventory)||!goals.length)throw new RangeError('참여율·박스 수·등급 목표를 확인해 주세요.');
+  if(!costs[t.rarity])throw new RangeError('장비 등급을 확인해 주세요.');
+  const configs=PIECES.map(p=>({pool:p.pool,preferred:Math.max(1,Math.round(p.pool*ratio)),cost:costs[t.rarity],lockMultiplier:s.lockMultiplier??10,probs:s.probs,goals}));
+  configs.forEach(gradeAnalysis);
+  const out={...t,population,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
+  const rng=seeded((s.seed??97531)+ti*1013);initialGold+=population*income*saved;inflow+=population*income*days;
+  for(let u=0;u<samples;u++){
+   const jobs=[];for(let k=0;k<PIECES.length;k++)for(let n=0;n<PIECES[k].count;n++){
+    const g=sampleGradeJob(configs[k],rng);g.segments.forEach((seg,i)=>jobs.push({...seg,finish:i===g.segments.length-1?'grade':null}));
+   }
+   const participating=qa.active>0&&rng()<participation;if(participating){out.participants++;for(let n=0;n<9;n++)jobs.push({type:'quality',count:rng()<qa.probability?0:geometric(qa.probability,rng),finish:'quality'});}
+   const a={goldBudget:income*saved*initial,seraBudget,inventory,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0};let j=0,paid=0,gradeDone=0,qualityDone=0;
+   for(let d=0;d<days;d++){
+    a.goldBudget+=income*dailyPct;const before={...a};
+    while(j<jobs.length){const job=jobs[j],left=job.count-paid;let take=0;
+     if(job.type==='engraving'){
+      take=Math.min(left,Math.floor(a.goldBudget/job.unit));a.goldBudget-=take*job.unit;a.engravingGold+=take*job.unit;
+     }else{
+      const free=Math.min(left,a.inventory);a.inventory-=free;take+=free;
+      const key=route==='auction'?'goldBudget':'seraBudget',price=route==='auction'?boxGold:boxSera,paidBoxes=Math.min(left-free,Math.floor(a[key]/price));
+      take+=paidBoxes;a[key]-=paidBoxes*price;a[route==='auction'?'auctionGold':'seraSpent']+=paidBoxes*price;a.boxesUsed+=take;
+     }
+     paid+=take;if(paid<job.count)break;
+     if(job.finish==='grade')gradeDone++;if(job.finish==='quality')qualityDone++;j++;paid=0;
+    }
+    for(const key of Object.keys(totals)){const amount=(a[key]-before[key])*scale;out[key]+=amount;daily[d][key]+=amount;}
+   }
+   if(gradeDone===9)out.gradeCompletion++;
+   if(participating&&qualityDone===9)out.qualityFinished++;
+  }
+  out.qualityCompletion=out.participants>0?out.qualityFinished/out.participants:null;
+  out.gradeCompletion/=samples;
+  for(const key of Object.keys(totals))totals[key]+=out[key];tiers.push(out);
+ }
+ return{...totals,goldSpent:totals.engravingGold+totals.auctionGold,initialGold,inflow,days,users,samples,daily,tiers};
+}
+return{RANK,GRADES,COSTS,PIECES,normalizeGoals,assignGoals,meetsGrades,meetsQuality,seeded,rollEngraving,rollQuality,gradeAnalysis,sampleGradeJob,qualityAnalysis,purchaseBox,geometric,finite,runEconomy};
 });
