@@ -1,15 +1,28 @@
 (() => {
 'use strict';
 const E=window.Engraving,POOLS=window.OPTION_POOLS,$=id=>document.getElementById(id),clone=x=>JSON.parse(JSON.stringify(x));
-const slotNames={weapon:'무기',armor:'방어구',acc:'장신구',all:'장비 전체'},rarityNames={magic:'매직',rare:'레어',unique:'유니크·크로니클',epic:'에픽'};
+const slotNames={weapon:'무기',armor:'방어구',acc:'장신구',all:'장비 전체'},rarityNames={magic:'매직',rare:'레어',unique:'유니크·크로니클',epic:'에픽',mixed:'혼합 장비 분포'};
 const defaults={schema:5,ratio:10,lockMultiplier:10,costs:{...E.COSTS},probs:[.5,.3,.15,.05],route:'sera',boxGold:250000,boxSera:500,users:100000,days:84,savedDays:30,initialPct:100,dailyPct:50,samples:500,tiers:[
- {name:'최상위',share:.01,income:5000000,rarity:'epic',goals:[{grade:'S',quality:1},{grade:'S',quality:1},{grade:'S',quality:1}],participation:100,seraBudget:0,inventory:0},
- {name:'상위',share:.09,income:2500000,rarity:'unique',goals:[{grade:'S'},{grade:'S'},{grade:null}],participation:0,seraBudget:0,inventory:0},
- {name:'중상위',share:.30,income:1300000,rarity:'rare',goals:[{grade:'S'},{grade:null},{grade:null}],participation:0,seraBudget:0,inventory:0},
- {name:'중하위',share:.30,income:750000,rarity:'rare',goals:[{grade:'A'},{grade:null},{grade:null}],participation:0,seraBudget:0,inventory:0}]};
+ {name:'최상위',share:.01,income:5000000,rarity:'mixed',rarityMix:{magic:0,rare:0,unique:30,epic:70},goals:[{grade:'S',quality:1},{grade:'S',quality:1},{grade:'S',quality:1}],participation:100,seraBudget:0,inventory:0},
+ {name:'상위',share:.09,income:2500000,rarity:'mixed',rarityMix:{magic:0,rare:0,unique:90,epic:10},goals:[{grade:'S'},{grade:'S'},{grade:null}],participation:0,seraBudget:0,inventory:0},
+ {name:'중상위',share:.30,income:1300000,rarity:'mixed',rarityMix:{magic:0,rare:50,unique:50,epic:0},goals:[{grade:'S'},{grade:null},{grade:null}],participation:0,seraBudget:0,inventory:0},
+ {name:'중하위',share:.30,income:750000,rarity:'mixed',rarityMix:{magic:10,rare:80,unique:10,epic:0},goals:[{grade:'A'},{grade:null},{grade:null}],participation:0,seraBudget:0,inventory:0}]};
 const initialCalc={slot:'weapon',rarity:'unique',count:1,start:'empty',goals:[{grade:'S',quality:3},{grade:'A',quality:null},{grade:'A',quality:null}]};
 let S=clone(defaults),C=clone(initialCalc),X,preferenceDraft=[],toastTimer,calcTimer,runToken=0;
-try{const saved=JSON.parse(localStorage.getItem('engraving-three-v5'));if(saved?.schema===5){S={...clone(defaults),...saved.settings};C={...clone(initialCalc),...saved.calc};}}catch{}
+function validateSaved(settings,calc){
+ const integer=(v,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+ for(const k of ['users','days','savedDays','initialPct','dailyPct','samples','ratio','lockMultiplier','boxGold','boxSera'])if(!integer(settings[k],['savedDays','initialPct','dailyPct'].includes(k)?0:1))throw Error('저장된 숫자 설정');
+ if(settings.days>730||settings.samples>5000||[settings.initialPct,settings.dailyPct,settings.ratio].some(v=>v>100)||!['sera','auction'].includes(settings.route))throw Error('저장된 범위 설정');
+ if(!Array.isArray(settings.probs)||settings.probs.length!==4||settings.probs.some(p=>!Number.isFinite(p)||p<0||p>1)||Math.abs(settings.probs.reduce((a,b)=>a+b,0)-1)>1e-9)throw Error('저장된 확률');
+ if(Object.keys(E.COSTS).some(k=>!integer(settings.costs[k],1)))throw Error('저장된 비용');
+ if(!Array.isArray(settings.tiers)||!settings.tiers.length||settings.tiers.length>10)throw Error('저장된 유저층');
+ for(const t of settings.tiers){
+  if(typeof t.name!=='string'||t.name.length>40||!Number.isFinite(t.share)||t.share<0||t.share>1||Math.abs(Math.round(t.share*100)-t.share*100)>1e-7||!integer(t.income,0)||!integer(t.participation,0,100)||!integer(t.seraBudget,0)||!integer(t.inventory,0)||!E.normalizeGoals(t.goals).length)throw Error('저장된 유저층 설정');
+  if(t.rarity==='mixed'){if(!t.rarityMix||Object.keys(E.COSTS).some(k=>!integer(t.rarityMix[k],0,100))||Object.values(t.rarityMix).reduce((a,b)=>a+b,0)!==100)throw Error('저장된 장비 분포');}else if(!E.COSTS[t.rarity])throw Error('저장된 장비 등급');
+ }
+ if(settings.tiers.reduce((a,t)=>a+t.share,0)>1+1e-9||!(calc.slot in slotNames)||!E.COSTS[calc.rarity]||!integer(calc.count,1,9)||!['first','empty'].includes(calc.start)||!E.normalizeGoals(calc.goals).length)throw Error('저장된 목표');
+}
+try{const saved=JSON.parse(localStorage.getItem('engraving-three-v5'));if(saved?.schema===5){const next=clone(defaults),nextCalc=clone(initialCalc);for(const k of Object.keys(defaults))if(Object.hasOwn(saved.settings||{},k))next[k]=saved.settings[k];for(const k of Object.keys(initialCalc))if(Object.hasOwn(saved.calc||{},k))nextCalc[k]=saved.calc[k];validateSaved(next,nextCalc);S=next;C=nextCalc;}}catch{S=clone(defaults);C=clone(initialCalc);}
 const int=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:0}),dec=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:2});
 function gold(n){return n>=1e12?dec(n/1e12)+'조 골드':n>=1e8?dec(n/1e8)+'억 골드':n>=1e4?dec(n/1e4)+'만 골드':int(n)+' 골드';}
 const pct=n=>dec(n*100)+'%',esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -25,7 +38,7 @@ function readGoals(prefix){return [0,1,2].map(i=>({grade:$(prefix+'-grade-'+i).v
 function updateDisabled(prefix){for(let i=0;i<3;i++){const off=$(prefix+'-grade-'+i).value==='none';$(prefix+'-quality-'+i).disabled=off;if(off)$(prefix+'-quality-'+i).value='X';}}
 function requireGoals(goals){if(!E.normalizeGoals(goals).length)throw new RangeError('목표 등급을 최소 한 줄 설정해 주세요.');}
 function gradeLabel(goals){return E.normalizeGoals(goals).map(g=>g.grade+(g.grade==='S'?'':' 이상')).join(' / ');}
-function qualityLabel(goals){return goals.map(x=>x?.grade&&x.quality?x.quality:'X').join(' / ');}
+function qualityLabel(goals){return E.normalizeGoals(goals).map(x=>x.quality??'X').join(' / ');}
 function sharedCfg(part,rarity,goals,start='empty'){return{pool:part.pool,preferred:Math.max(1,Math.round(part.pool*S.ratio/100)),cost:S.costs[rarity],lockMultiplier:S.lockMultiplier,probs:S.probs,goals,start};}
 function assumptions(){
  $('assumptions').innerHTML=`<span>각인 결과 <strong>항상 3줄</strong></span><span>잠금 <strong>최대 1줄 · 비용 ×${S.lockMultiplier}</strong></span><span>S 확률 <strong>${pct(S.probs[3])}</strong></span><span>수치 <strong>10단계 · 독립 균등</strong></span><span>박스 구매 <strong>${S.route==='sera'?'세라':'경매장 골드'}</strong></span>`;
@@ -59,7 +72,7 @@ document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click'
 $('save-settings').addEventListener('click',()=>{storage();toast('현재 목표와 설정을 저장했습니다.');});
 function numericField(id,label,value,min=0,max=Number.MAX_SAFE_INTEGER){return `<label>${label}<input id="${id}" type="number" min="${min}" max="${max}" step="1" value="${value}" required></label>`;}
 function openSettings(){
- $('settings-fields').innerHTML='<h3>장비별 1회 각인 비용</h3><div class="row2">'+Object.keys(E.COSTS).map(k=>numericField('setting-cost-'+k,rarityNames[k]+' (골드)',S.costs[k],1)).join('')+'</div>'+numericField('setting-lock','잠금 후 비용 배율',S.lockMultiplier,1,1000)+'<hr><h3>등급 확률 (%)</h3><div class="row2">'+E.GRADES.map((k,i)=>numericField('setting-prob-'+i,k,S.probs[i]*100,0,100)).join('')+'</div><p class="help">네 등급 확률의 합은 100%여야 합니다.</p><hr><h3>칼레이도 박스 구매</h3><label>구매 경로<select id="setting-route">'+selectOptions([['sera','세라 구매'],['auction','경매장 구매']],S.route)+'</select></label><div class="row2">'+numericField('setting-box-sera','개당 세라 가격',S.boxSera,1)+numericField('setting-box-gold','개당 경매장 골드',S.boxGold,1)+'</div><p class="help">초기 가격 500세라·25만 골드는 기획 가정입니다. 1세라=1원으로 환산합니다. 경매장 구매는 골드 이전이며 거래 수수료는 계산하지 않습니다.</p><div id="settings-error" class="error-box" hidden role="alert"></div>';
+ $('settings-fields').innerHTML='<h3>장비별 1회 각인 비용</h3><div class="row2">'+Object.keys(E.COSTS).map(k=>numericField('setting-cost-'+k,rarityNames[k]+' (골드)',S.costs[k],1)).join('')+'</div>'+numericField('setting-lock','잠금 후 비용 배율',S.lockMultiplier,1,1000)+'<hr><h3>등급 확률 (%)</h3><div class="row2">'+E.GRADES.map((k,i)=>numericField('setting-prob-'+i,k,Math.round(S.probs[i]*100),0,100)).join('')+'</div><p class="help">네 등급 확률의 합은 100%여야 합니다.</p><hr><h3>칼레이도 박스 구매</h3><label>구매 경로<select id="setting-route">'+selectOptions([['sera','세라 구매'],['auction','경매장 구매']],S.route)+'</select></label><div class="row2">'+numericField('setting-box-sera','개당 세라 가격',S.boxSera,1)+numericField('setting-box-gold','개당 경매장 골드',S.boxGold,1)+'</div><p class="help">초기 가격 500세라·25만 골드는 기획 가정입니다. 1세라=1원으로 환산합니다. 경매장 구매는 골드 이전이며 거래 수수료는 계산하지 않습니다.</p><div id="settings-error" class="error-box" hidden role="alert"></div>';
  $('settings-dialog').showModal();
 }
 $('open-settings').addEventListener('click',openSettings);
@@ -69,7 +82,7 @@ document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',
 const preferredDefaults={weapon:['완력','피지컬','맹타','필살','강타','완력회심','맹속'],armor:['완력','피지컬','맹타','완력회심'],acc:['완력','피지컬','맹타','완력회심']};
 function freshPreferences(){return Object.fromEntries(Object.entries(POOLS).map(([slot,pool])=>{const names=pool.map(x=>x.name),preferred=preferredDefaults[slot];return[slot,preferred.concat(names.filter(n=>!preferred.includes(n))).slice(0,Math.max(1,Math.round(pool.length*S.ratio/100)))];}));}
 function resetExperience(goals=C.goals,slot=C.slot==='all'?'weapon':C.slot,rarity=C.rarity){
- stop();X={slot,rarity,goals:clone(goals),preferences:freshPreferences(),lines:[],lock:null,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,inventoryUsed:0,attempts:0,logs:[],message:'선호 옵션과 목표를 확인하고 각인을 시작해 주세요.',running:false};
+ stop();X={slot,rarity,goals:clone(goals),preferences:freshPreferences(),lines:[],lock:null,manualLock:false,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,inventoryUsed:0,attempts:0,logs:[],message:'선호 옵션과 목표를 확인하고 각인을 시작해 주세요.',running:false};
  $('exp-slot').value=slot;$('exp-rarity').value=rarity;$('exp-goals').innerHTML=renderGoalEditor('exp',X.goals);renderExperience();
 }
 function stop(){runToken++;if(X)X.running=false;}
@@ -88,18 +101,24 @@ function renderExperience(){
  $('exp-next-cost').textContent=`다음 각인 ${gold(S.costs[X.rarity]*(X.lock===null?1:S.lockMultiplier))} · 박스 1개 ${S.route==='sera'?int(S.boxSera)+'세라':gold(S.boxGold)} · 보유 박스 우선 사용`;
  $('exp-account').innerHTML=[['각인 골드 · 시스템 회수',gold(X.engravingGold)],['경매장 구매 · 골드 이전',gold(X.auctionGold)],['실제 구매 세라',int(X.seraSpent)+'세라'],['사용한 칼레이도 박스',int(X.boxesUsed)+'개']].map(([l,n])=>`<div class="card metric"><span>${l}</span><strong>${n}</strong></div>`).join('');
  $('exp-log').innerHTML=X.logs.length?X.logs.map(l=>`<div class="log-entry"><strong>${esc(l.kind)} · ${esc(l.cost)}</strong><small><br>${esc(l.lines)}</small></div>`).join(''):'<p>아직 기록이 없습니다.</p>';
- for(const id of ['exp-roll','exp-quality-once','exp-auto-grade','exp-auto-quality'])$(id).disabled=X.running||(!has&&id.includes('quality'));$('exp-auto-quality').disabled=X.running||!has||!qa.active;$('exp-stop').disabled=!X.running;
+ for(const id of ['exp-roll','exp-quality-once','exp-auto-grade','exp-auto-quality'])$(id).disabled=X.running||(!has&&id.includes('quality'));$('exp-auto-quality').disabled=X.running||!has||!qa.active||!g;$('exp-auto-quality').textContent=!g&&has?'등급 목표 달성 후 자동 조절':'수치 목표까지 조절';$('exp-stop').disabled=!X.running;
 }
 function act(fn){stop();try{fn();}catch(e){X.message=e.message;}renderExperience();}
 $('exp-roll').addEventListener('click',()=>act(engrave));$('exp-quality-once').addEventListener('click',()=>act(adjust));$('exp-stop').addEventListener('click',()=>{stop();X.message='체험을 중지했습니다. 현재 결과에서 계속할 수 있습니다.';renderExperience();});
-$('engrave-lines').addEventListener('click',e=>{const b=e.target.closest('[data-lock]');if(!b)return;stop();const i=Number(b.dataset.lock);X.lock=X.lock===i?null:i;X.message=X.lock===null?'잠금을 해제했습니다.':'한 줄만 잠갔습니다. 박스 사용 시 수치는 함께 바뀝니다.';renderExperience();});
+$('engrave-lines').addEventListener('click',e=>{const b=e.target.closest('[data-lock]');if(!b)return;stop();const i=Number(b.dataset.lock);X.lock=X.lock===i?null:i;X.manualLock=X.lock!==null;X.message=X.lock===null?'잠금을 해제했습니다.':'한 줄만 잠갔습니다. 박스 사용 시 수치는 함께 바뀝니다.';renderExperience();});
+function automaticLock(){if(X.manualLock)return X.lock;const top=E.normalizeGoals(X.goals)[0].grade,options=X.lines.map((l,i)=>({l,i})).filter(x=>wanted().has(x.l.name)&&E.RANK[x.l.grade]>=E.RANK[top]).sort((a,b)=>E.RANK[b.l.grade]-E.RANK[a.l.grade]);return options[0]?.i??null;}
+function checkReachability(lock){
+ const max=S.probs.reduce((m,p,i)=>p>0?i:m,-1),held=lock===null?null:X.lines[lock],heldWanted=held&&wanted().has(held.name),available=wanted().size-(heldWanted?1:0),slots=held?2:3;
+ const possible=Array(Math.min(slots,available)).fill(max);if(held)possible.push(heldWanted?E.RANK[held.grade]:-1);possible.sort((a,b)=>b-a);
+ if(E.normalizeGoals(X.goals).some((g,i)=>possible[i]===undefined||possible[i]<E.RANK[g.grade]))throw Error('현재 잠금과 등급 확률로는 목표를 달성할 수 없습니다. 잠금 또는 목표·확률을 확인해 주세요.');
+}
 function auto(kind){
- stop();try{checkExperience();budgets();}catch(e){X.message=e.message;renderExperience();return;}if(kind==='quality'&&!E.qualityAnalysis(X.goals).active)return;
+ stop();try{checkExperience();budgets();if(kind==='quality'&&!E.meetsGrades(X.lines,X.goals,wanted()))throw Error('등급 목표를 먼저 달성한 뒤 자동 수치 조절을 시작해 주세요.');if(kind==='grade')checkReachability(automaticLock());}catch(e){X.message=e.message;renderExperience();return;}if(kind==='quality'&&!E.qualityAnalysis(X.goals).active)return;
  const done=()=>kind==='grade'?E.meetsGrades(X.lines,X.goals,wanted()):E.meetsQuality(X.lines,X.goals,wanted());
  if(done()){X.message='이미 해당 목표를 달성했습니다. 추가 소모는 없습니다.';renderExperience();return;}
  const token=runToken;let count=0;X.running=true;
  function tick(){if(token!==runToken||!X.running)return;const start=performance.now();try{while(performance.now()-start<12&&count<100000&&!done()){
-   if(kind==='grade'){const top=E.normalizeGoals(X.goals)[0].grade,options=X.lines.map((l,i)=>({l,i})).filter(x=>wanted().has(x.l.name)&&E.RANK[x.l.grade]>=E.RANK[top]).sort((a,b)=>E.RANK[b.l.grade]-E.RANK[a.l.grade]);X.lock=options[0]?.i??null;engrave();}else adjust();count++;
+   if(kind==='grade'){X.lock=automaticLock();engrave();}else adjust();count++;
   }
   if(done()){X.running=false;X.message='목표를 달성했습니다. 현재 결과와 실제 소모량을 확인해 주세요.';}else if(count>=100000){X.running=false;X.message='이번 실행은 100,000회에서 멈췄습니다. 현재 상태에서 이어서 진행할 수 있습니다.';}
  }catch(e){X.running=false;X.message=e.message;}
@@ -118,11 +137,11 @@ $('preference-search').addEventListener('input',renderPreferences);$('preference
 $('apply-preferences').addEventListener('click',()=>{if(preferenceDraft.length<E.normalizeGoals(X.goals).length){toast('목표 수 이상으로 선호 옵션을 선택해 주세요.');return;}X.preferences[X.slot]=[...preferenceDraft];$('preferences-dialog').close();renderExperience();});
 function openEconomy(){
  let html='<h3>기간과 투자 예산</h3><div class="row2">'+[['users','전체 유저 수',1,100000000],['days','분석 기간 (일)',1,730],['savedDays','초기 보유 골드 (일일 수급의 몇 일분)',0,10000],['initialPct','초기 보유 골드 투자 비율 (%)',0,100],['dailyPct','일일 수급 중 투자 비율 (%)',0,100],['samples','유저층별 표본 수',10,5000]].map(([k,l,min,max])=>numericField('econ-'+k,l,S[k],min,max)).join('')+'</div><p class="help">등급 목표를 9부위 모두 확보한 뒤, 참여한 유저만 수치 조절을 진행합니다. 세라 예산 기본값은 0이며 원하는 지출 가정으로 설정할 수 있습니다.</p>';
- S.tiers.forEach((t,i)=>{html+=`<div class="cohort-form"><h3>${t.name}</h3><div class="row2">`+numericField('tier-share-'+i,'전체 유저 중 비중 (%)',t.share*100,0,100)+numericField('tier-income-'+i,'일일 수급 골드',t.income)+`</div><label>장비 등급<select id="tier-rarity-${i}">${selectOptions(Object.entries(rarityNames),t.rarity)}</select></label><div class="goal-caption"><span>목표 옵션</span><span>최소 등급</span><span>수치 목표</span></div>`+renderGoalEditor('tier'+i,t.goals)+'<div class="row2">'+numericField('tier-participation-'+i,'수치 조절 참여율 (%)',t.participation,0,100)+numericField('tier-sera-'+i,'유저당 기간 전체 세라 예산',t.seraBudget)+numericField('tier-inventory-'+i,'유저당 보유 박스',t.inventory)+'</div></div>';});
+ S.tiers.forEach((t,i)=>{html+=`<div class="cohort-form"><h3>${t.name}</h3><div class="row2">`+numericField('tier-share-'+i,'전체 유저 중 비중 (%)',Math.round(t.share*100),0,100)+numericField('tier-income-'+i,'일일 수급 골드',t.income)+`</div><label>장비 등급<select id="tier-rarity-${i}">${selectOptions(Object.entries(rarityNames),t.rarity)}</select></label><div class="goal-caption"><span>목표 옵션</span><span>최소 등급</span><span>수치 목표</span></div>`+renderGoalEditor('tier'+i,t.goals)+'<p class="help">혼합 장비 분포 (%) · 혼합을 선택한 경우 적용</p><div class="row2">'+Object.keys(E.COSTS).map(k=>numericField('tier-mix-'+i+'-'+k,rarityNames[k],t.rarityMix?.[k]??0,0,100)).join('')+'</div><div class="row2">'+numericField('tier-participation-'+i,'수치 조절 참여율 (%)',t.participation,0,100)+numericField('tier-sera-'+i,'유저당 기간 전체 세라 예산',t.seraBudget)+numericField('tier-inventory-'+i,'유저당 보유 박스',t.inventory)+'</div></div>';});
  html+='<div id="economy-settings-error" class="error-box" hidden role="alert"></div>';$('economy-fields').innerHTML=html;$('economy-dialog').showModal();
 }
 $('open-economy').addEventListener('click',openEconomy);$('economy-fields').addEventListener('change',()=>S.tiers.forEach((_,i)=>updateDisabled('tier'+i)));
-$('economy-form').addEventListener('submit',e=>{e.preventDefault();try{const next=clone(S);for(const k of ['users','days','savedDays','initialPct','dailyPct','samples'])next[k]=readNumber('econ-'+k, ['users','days','samples'].includes(k)?1:0,['initialPct','dailyPct'].includes(k)?100:k==='days'?730:k==='samples'?5000:Number.MAX_SAFE_INTEGER);next.tiers=next.tiers.map((t,i)=>{const goals=readGoals('tier'+i);requireGoals(goals);return{...t,goals,share:readNumber('tier-share-'+i,0,100)/100,income:readNumber('tier-income-'+i),rarity:$('tier-rarity-'+i).value,participation:readNumber('tier-participation-'+i,0,100),seraBudget:readNumber('tier-sera-'+i),inventory:readNumber('tier-inventory-'+i)};});if(next.tiers.reduce((n,t)=>n+t.share,0)>1+1e-9)throw Error('유저층 비중의 합은 100% 이하여야 합니다.');for(const t of next.tiers)for(const p of E.PIECES)E.gradeAnalysis({...sharedCfg(p,t.rarity,t.goals),...{preferred:Math.max(1,Math.round(p.pool*next.ratio/100))}});S=next;$('economy-dialog').close();assumptions();storage();toast('경제 설정을 적용했습니다. 분석 실행으로 결과를 갱신해 주세요.');}catch(err){showError('economy-settings-error',err);}});
+$('economy-form').addEventListener('submit',e=>{e.preventDefault();try{const next=clone(S);for(const k of ['users','days','savedDays','initialPct','dailyPct','samples'])next[k]=readNumber('econ-'+k, ['users','days','samples'].includes(k)?1:0,['initialPct','dailyPct'].includes(k)?100:k==='days'?730:k==='samples'?5000:Number.MAX_SAFE_INTEGER);next.tiers=next.tiers.map((t,i)=>{const goals=readGoals('tier'+i);requireGoals(goals);return{...t,goals,share:readNumber('tier-share-'+i,0,100)/100,income:readNumber('tier-income-'+i),rarity:$('tier-rarity-'+i).value,rarityMix:Object.fromEntries(Object.keys(E.COSTS).map(k=>[k,readNumber('tier-mix-'+i+'-'+k,0,100)])),participation:readNumber('tier-participation-'+i,0,100),seraBudget:readNumber('tier-sera-'+i),inventory:readNumber('tier-inventory-'+i)};});if(next.tiers.reduce((n,t)=>n+t.share,0)>1+1e-9)throw Error('유저층 비중의 합은 100% 이하여야 합니다.');for(const t of next.tiers){if(t.rarity==='mixed'&&Object.values(t.rarityMix).reduce((a,b)=>a+b,0)!==100)throw Error('장비 등급 분포의 합은 100%여야 합니다.');for(const p of E.PIECES)for(const rarity of (t.rarity==='mixed'?Object.keys(t.rarityMix).filter(k=>t.rarityMix[k]>0):[t.rarity]))E.gradeAnalysis(sharedCfg(p,rarity,t.goals));}S=next;$('economy-dialog').close();assumptions();storage();toast('경제 설정을 적용했습니다. 분석 실행으로 결과를 갱신해 주세요.');}catch(err){showError('economy-settings-error',err);}});
 function metric(label,value,note){return `<article class="card metric"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`;}
 function chart(data){const W=900,H=210,L=72,R=15,T=15,B=28,max=Math.max(1,...data.map(x=>x.engravingGold+x.auctionGold)),step=(W-L-R)/Math.max(1,data.length-1),y=v=>T+(1-v/max)*(H-T-B);let cumulative=0,auction=0;
  const rows=data.map((d,i)=>{cumulative+=d.engravingGold;auction+=d.auctionGold;return{x:L+i*step,a:cumulative,b:auction};}),hi=Math.max(1,...rows.map(x=>x.a+x.b)),cy=v=>T+(1-v/hi)*(H-T-B);

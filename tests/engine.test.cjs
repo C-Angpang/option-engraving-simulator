@@ -66,6 +66,12 @@ test('already holding the first desired grade calculates only the remaining lock
  near(E.gradeAnalysis({...cfg,grades:['S']}).meanGold,0);
  const r=E.sampleGradeJob(cfg,E.seeded(29));assert.equal(r.segments.length,1);assert.equal(r.segments[0].unit,300000);
 });
+test('owned S remains valid when S cannot be newly rolled',()=>{
+ const c={pool:68,preferred:7,cost:30000,lockMultiplier:10,start:'first',probs:[1,0,0,0]};
+ near(E.gradeAnalysis({...c,grades:['S']}).meanGold,0);
+ assert.ok(Number.isFinite(E.gradeAnalysis({...c,grades:['S','C']}).meanGold));
+ assert.throws(()=>E.gradeAnalysis({...c,grades:['S','S']}),/달성/);
+});
 test('box accounting distinguishes transfers, cash and inventory and respects budgets',()=>{
  let a={goldBudget:250000,seraBudget:500,inventory:1};
  assert.equal(E.purchaseBox(a,{route:'sera',boxGold:250000,boxSera:500}),true);

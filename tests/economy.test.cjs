@@ -25,3 +25,12 @@ test('impossible preferred pools and invalid cohort shares reject cleanly',()=>{
  assert.throws(()=>E.runEconomy({...base,ratio:1,tiers:[{...tier,goals:['S','S','S']}]}),/선호/);
  assert.throws(()=>E.runEconomy({...base,tiers:[tier,tier]}),/비중/);
 });
+test('exact budgets from integer percentage inputs can pay the exact attempt cost',()=>{
+ const r=E.runEconomy({...base,users:1,samples:1,days:1,savedDays:0,dailyPct:29,costs:{rare:29},tiers:[{...tier,goals:['C'],income:100}]});
+ assert.equal(r.engravingGold,29);
+});
+test('cohorts preserve configurable per-user rarity mixes',()=>{
+ const r=E.runEconomy({...base,users:10,samples:10,days:1,savedDays:1,dailyPct:0,costs:{rare:2,unique:3,epic:5},tiers:[{...tier,income:100,goals:['C'],rarity:'mixed',rarityMix:{magic:0,rare:0,unique:0,epic:100}}]});
+ assert.equal(r.engravingGold,10*9*5);
+ assert.throws(()=>E.runEconomy({...base,tiers:[{...tier,rarity:'mixed',rarityMix:{rare:50}}]}),/분포/);
+});
