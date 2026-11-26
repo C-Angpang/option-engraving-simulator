@@ -60,14 +60,14 @@ function gradeAnalysis(config){
  const first=distribution(pool,preferred,3,probs).filter(x=>x.ranks[0]>=goal[0]),p1=first.reduce((a,x)=>a+x.p,0);
  const second=distribution(pool-1,preferred-1,2,probs).filter(x=>ranksMeet(x.ranks,goal.slice(1))),p2=second.reduce((a,x)=>a+x.p,0);
  if(p1===0||p2===0)throw new RangeError('현재 확률로 목표를 달성할 수 없습니다.');
- const finished=first.filter(x=>ranksMeet(x.ranks,goal)).reduce((a,x)=>a+x.p,0),unlockedMean=cost/p1,lockedMean=goal.length>1?(1-finished/p1)*cost*lockMultiplier/p2:0;
- return{meanGold:unlockedMean+lockedMean,unlockedMean,lockedMean,unlockedProbability:p1,lockedProbability:p2,first,second,goals,cost,lockMultiplier,goal};
+ const held=config.start==='first',finished=first.filter(x=>ranksMeet(x.ranks,goal)).reduce((a,x)=>a+x.p,0),unlockedMean=held?0:cost/p1,lockedMean=goal.length>1?(held?1:1-finished/p1)*cost*lockMultiplier/p2:0;
+ return{meanGold:unlockedMean+lockedMean,unlockedMean,lockedMean,unlockedProbability:p1,lockedProbability:p2,first,second,goals,cost,lockMultiplier,goal,held};
 }
 function geometric(p,rng){if(p>=1)return 1;return 1+Math.floor(Math.log(Math.max(Number.MIN_VALUE,Math.min(1-Number.EPSILON,rng())))/Math.log1p(-p));}
 function select(outcomes,rng){let r=rng()*outcomes.reduce((a,x)=>a+x.p,0);for(const x of outcomes){r-=x.p;if(r<=0)return x;}return outcomes[outcomes.length-1];}
 function sampleGradeJob(config,rng=Math.random){
  const a=gradeAnalysis(config);if(!a.goals.length)return{gold:0,segments:[],ranks:[-1,-1,-1]};
- const count=geometric(a.unlockedProbability,rng),segments=[{count,unit:a.cost,type:'engraving'}];let ranks=select(a.first,rng).ranks;
+ const segments=a.held?[]:[{count:geometric(a.unlockedProbability,rng),unit:a.cost,type:'engraving'}];let ranks=a.held?[a.goal[0],-1,-1]:select(a.first,rng).ranks;
  if(!ranksMeet(ranks,a.goal)){segments.push({count:geometric(a.lockedProbability,rng),unit:a.cost*a.lockMultiplier,type:'engraving'});ranks=[ranks[0],...select(a.second,rng).ranks].sort((a,b)=>b-a);}
  return{gold:segments.reduce((s,x)=>s+x.count*x.unit,0),segments,ranks};
 }

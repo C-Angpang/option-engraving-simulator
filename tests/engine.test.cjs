@@ -60,6 +60,12 @@ test('seeded fast samples agree with analytical cost without iterating failed ro
  const mean=E.gradeAnalysis(c).meanGold;
  assert.ok(Math.abs(total/20000/mean-1)<.04);
 });
+test('already holding the first desired grade calculates only the remaining locked rolls',()=>{
+ const cfg={pool:68,preferred:7,cost:30000,lockMultiplier:10,start:'first',grades:['S','A','A']};
+ near(E.gradeAnalysis(cfg).meanGold,1105500000);
+ near(E.gradeAnalysis({...cfg,grades:['S']}).meanGold,0);
+ const r=E.sampleGradeJob(cfg,E.seeded(29));assert.equal(r.segments.length,1);assert.equal(r.segments[0].unit,300000);
+});
 test('box accounting distinguishes transfers, cash and inventory and respects budgets',()=>{
  let a={goldBudget:250000,seraBudget:500,inventory:1};
  assert.equal(E.purchaseBox(a,{route:'sera',boxGold:250000,boxSera:500}),true);

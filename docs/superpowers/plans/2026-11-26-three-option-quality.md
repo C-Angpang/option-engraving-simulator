@@ -26,21 +26,21 @@
 ### Task 1: Shared calculation and rolling engine
 Files: assets/engine.js, assets/options.js, tests/engine.test.cjs, package.json.
 Interfaces: goal normalization, gradeAnalysis(config), qualityAnalysis(goals), rollEngraving(lines,lock,pool,rng), rollQuality(lines,rng), meetsGrades/quality, purchaseBox(account,settings).
-- [ ] Write numerical regression, duplicate/lock, goal-assignment and accounting tests; run and observe failures.
-- [ ] Implement exact finite-pool distributions and sampled grade jobs, rolling, thresholds and purchase accounting.
-- [ ] Run tests and commit.
+- [x] Write numerical regression, duplicate/lock, goal-assignment and accounting tests; run and observe failures.
+- [x] Implement exact finite-pool distributions and sampled grade jobs, rolling, thresholds and purchase accounting.
+- [x] Run tests and commit.
 
 ### Task 2: Finite-budget economy
 Files: assets/engine.js, tests/economy.test.cjs.
 Interfaces: runEconomy(settings) uses grade jobs and price accounting and returns daily/tier expenditure, completion, boxes, transfers and sera.
-- [ ] Write tests for zero budget, purchases by route, inventory, shared goals, budget bounds and deterministic seeds; observe failures.
-- [ ] Implement nine-piece grade-first then optional quality jobs and seeded budget scheduling.
-- [ ] Run complete suite and commit.
+- [x] Write tests for zero budget, purchases by route, inventory, shared goals, budget bounds and deterministic seeds; observe failures.
+- [x] Implement nine-piece grade-first then optional quality jobs and seeded budget scheduling.
+- [x] Run complete suite and commit.
 
 ### Task 3: Replace obsolete workflows and verify UI
 Files: index.html, assets/styles.css, assets/app.js, README.md, tests/ui-contract.test.cjs, tests/browser-check.cjs.
 Interfaces: calculator and experience use independent goal snapshots and the shared engine; economy settings are editable and saved under a new schema.
-- [ ] Write UI contract tests for three goals, quality selectors, removed legacy count controls and asset loading; observe failures.
-- [ ] Preserve visual palette and actual preference lists; implement calculator, manual lock/roll/adjustment, autosimulation, economic settings and new-schema persistence.
-- [ ] Run Node suite, real desktop/mobile browser checks, accessibility/error checks and review whole branch.
+- [x] Write UI contract tests for three goals, quality selectors, removed legacy count controls and asset loading; observe failures.
+- [x] Preserve visual palette and actual preference lists; implement calculator, manual lock/roll/adjustment, autosimulation, economic settings and new-schema persistence.
+- [x] Run Node suite, real desktop/mobile browser checks, accessibility/error checks and review whole branch.
 - [ ] Commit verified changes; create and attach a reviewable PR.

@@ -7,3 +7,7 @@
 
 - Task 1: complete; 8 engine tests green after missing-engine RED.
 - Task 2: complete; 13 total tests green. Completion counters accumulate integer people before division to avoid floating-point percentages above 100%.
+
+- Task 3: implementation complete; 15 Node tests, all 64 three-grade combinations, desktop/mobile Playwright flow, file-to-HTTP browser harness correction, git diff --check passed.
+- Browser screenshots inspected: compact responsive calculator, clear disabled X rows, separated gold/cash accounting.
+- Product defaults: retain original physical preferred lists; monetary and quality participation assumptions are editable; new cash budget is zero rather than an invented spend.
