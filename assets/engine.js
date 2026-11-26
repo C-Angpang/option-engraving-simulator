@@ -94,15 +94,17 @@ function runEconomy(s){
  if(!['sera','auction'].includes(route))throw new RangeError('박스 구매 경로를 확인해 주세요.');
  const totals={engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0},daily=Array.from({length:days},()=>({...totals})),tiers=[];let initialGold=0,inflow=0;
  for(let ti=0;ti<s.tiers.length;ti++){
-  const t=s.tiers[ti],income=finite(t.income,'일일 수급'),population=users*t.share,scale=population/samples,goals=normalizeGoals(t.goals),qa=qualityAnalysis(goals);
+  const t=s.tiers[ti],income=finite(t.income,'일일 수급'),population=users*t.share,scale=population/samples,active=t.active!==false,goals=normalizeGoals(t.goals||[]),qa=qualityAnalysis(goals);
   const participation=finite(t.participation??0,'수치 조절 참여율')/100,seraBudget=finite(t.seraBudget??0,'세라 예산'),inventory=finite(t.inventory??0,'보유 박스');
-  if(participation>1||!Number.isInteger(inventory)||!goals.length)throw new RangeError('참여율·박스 수·등급 목표를 확인해 주세요.');
+  if(participation>1||!Number.isInteger(inventory)||(active&&!goals.length))throw new RangeError('참여율·박스 수·등급 목표를 확인해 주세요.');
+  const out={...t,active,population,initialGold:population*income*saved,inflow:population*income*days,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
+  initialGold+=out.initialGold;inflow+=out.inflow;
+  if(!active||population===0){tiers.push(out);continue;}
   const mix=t.rarity==='mixed'?t.rarityMix:{[t.rarity]:100};
   if(!mix||Object.keys(mix).some(k=>!costs[k]||!Number.isFinite(mix[k])||mix[k]<0)||Math.abs(Object.values(mix).reduce((a,b)=>a+b,0)-100)>1e-8)throw new RangeError('장비 등급 분포의 합은 100%여야 합니다.');
   const variants=Object.entries(mix).filter(([,weight])=>weight>0).map(([rarity,weight])=>({rarity,weight,configs:PIECES.map(p=>({pool:p.pool,preferred:Math.max(1,Math.round(p.pool*ratio)),cost:costs[rarity],lockMultiplier:s.lockMultiplier??10,probs:s.probs,goals}))}));
   variants.forEach(v=>v.configs.forEach(gradeAnalysis));
-  const out={...t,population,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
-  const rng=seeded((s.seed??97531)+ti*1013);initialGold+=population*income*saved;inflow+=population*income*days;
+  const rng=seeded((s.seed??97531)+ti*1013);
   for(let u=0;u<samples;u++){
    let choice=rng()*100,variant=variants[variants.length-1];for(const v of variants){choice-=v.weight;if(choice<0){variant=v;break;}}const configs=variant.configs;
    const jobs=[];for(let k=0;k<PIECES.length;k++)for(let n=0;n<PIECES[k].count;n++){
@@ -133,7 +135,11 @@ function runEconomy(s){
   out.gradeCompletion/=samples;
   for(const key of Object.keys(totals))totals[key]+=out[key];tiers.push(out);
  }
- return{...totals,goldSpent:totals.engravingGold+totals.auctionGold,initialGold,inflow,days,users,samples,daily,tiers};
+ const goldSpent=totals.engravingGold+totals.auctionGold,totalSupply=initialGold+inflow,firstDayGoldSpent=daily[0].engravingGold+daily[0].auctionGold;
+ for(const t of tiers){t.goldSpent=t.engravingGold+t.auctionGold;t.perUserGold=t.population?t.goldSpent/t.population:0;t.spendingShare=goldSpent?t.goldSpent/goldSpent:0;t.periodConsumptionRate=t.inflow?t.goldSpent/t.inflow:null;}
+ return{...totals,goldSpent,periodGoldSpent:goldSpent,firstDayGoldSpent,initialGold,inflow,totalSupply,days,users,samples,daily,tiers,
+  firstDayConsumptionRate:initialGold?firstDayGoldSpent/initialGold:null,periodConsumptionRate:inflow?goldSpent/inflow:null,
+  totalSupplyConsumptionRate:totalSupply?goldSpent/totalSupply:null,systemRemovalRate:inflow?totals.engravingGold/inflow:null};
 }
 return{RANK,GRADES,COSTS,PIECES,normalizeGoals,assignGoals,meetsGrades,meetsQuality,seeded,rollEngraving,rollQuality,gradeAnalysis,sampleGradeJob,qualityAnalysis,purchaseBox,geometric,finite,runEconomy};
 });

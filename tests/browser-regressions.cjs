@@ -2,7 +2,7 @@ const {test,before,after}=require('node:test'),assert=require('node:assert/stric
 let browser;const url=process.env.TEST_BASE_URL||'http://127.0.0.1:8765/';
 before(async()=>browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']}));
 after(async()=>browser.close());
-async function pageWith(patch={}){const context=await browser.newContext(),page=await context.newPage();await page.goto(url);await page.evaluate(p=>{const v=JSON.parse(localStorage.getItem('engraving-three-v5'));Object.assign(v.settings,p);localStorage.setItem('engraving-three-v5',JSON.stringify(v));},patch);await page.reload();return{page,context};}
+async function pageWith(patch={}){const context=await browser.newContext(),page=await context.newPage();await page.goto(url);await page.evaluate(p=>{const v=JSON.parse(localStorage.getItem('engraving-three-v5'));Object.assign(v.settings,p);localStorage.setItem('engraving-three-v5',JSON.stringify(v));},patch);await page.reload();await page.click('[data-tab="calc"]');return{page,context};}
 test('quality automation cannot purchase boxes before grade goals are met',async()=>{
  const {page,context}=await pageWith();try{await page.click('#copy-to-experience');await page.evaluate(()=>Math.random=()=>0);await page.click('#exp-roll');await page.fill('#exp-sera-budget','500');assert.equal(await page.isDisabled('#exp-auto-quality'),true);await page.$eval('#exp-auto-quality',e=>e.dispatchEvent(new Event('click')));assert.ok((await page.textContent('#exp-account')).includes('0개'));}finally{await context.close();}
 });

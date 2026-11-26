@@ -34,3 +34,26 @@ test('cohorts preserve configurable per-user rarity mixes',()=>{
  assert.equal(r.engravingGold,10*9*5);
  assert.throws(()=>E.runEconomy({...base,tiers:[{...tier,rarity:'mixed',rarityMix:{rare:50}}]}),/분포/);
 });
+test('economy reports first-day and period consumption with explicit denominators',()=>{
+ const r=E.runEconomy({...base,tiers:[{...tier,goals:['C'],participation:0,inventory:0}]});
+ assert.equal(r.initialGold,10000);assert.equal(r.inflow,50000);assert.equal(r.totalSupply,60000);
+ assert.equal(r.firstDayGoldSpent,900);assert.equal(r.periodGoldSpent,900);
+ assert.equal(r.firstDayConsumptionRate,.09);assert.equal(r.periodConsumptionRate,.018);
+ assert.equal(r.totalSupplyConsumptionRate,.015);assert.equal(r.systemRemovalRate,.018);
+ assert.equal(r.tiers[0].spendingShare,1);assert.equal(r.tiers[0].perUserGold,9);assert.equal(r.tiers[0].periodConsumptionRate,.018);
+});
+test('inactive cohorts remain in whole-population settings and gold supply without engraving',()=>{
+ const r=E.runEconomy({...base,tiers:[{...tier,share:.7,goals:['C'],participation:0},{name:'하위',share:.3,income:100,active:false,goals:[],rarity:'rare'}]});
+ const lower=r.tiers[1];assert.equal(lower.population,30);assert.equal(lower.active,false);assert.equal(lower.goldSpent,0);assert.equal(lower.spendingShare,0);
+ assert.equal(r.initialGold,10000);assert.equal(r.inflow,50000);
+ assert.ok(Math.abs(r.periodGoldSpent-630)<1e-8);
+});
+test('zero supply uses unavailable ratios rather than NaN or infinity',()=>{
+ const r=E.runEconomy({...base,tiers:[{...tier,income:0,goals:['C']}]});
+ assert.equal(r.firstDayConsumptionRate,null);assert.equal(r.periodConsumptionRate,null);assert.equal(r.systemRemovalRate,null);assert.equal(r.totalSupplyConsumptionRate,null);
+});
+test('reported consumption includes auction transfers while removal excludes them',()=>{
+ const r=E.runEconomy({...base,route:'auction'});
+ assert.ok(r.auctionGold>0);assert.equal(r.periodGoldSpent,r.engravingGold+r.auctionGold);
+ assert.equal(r.periodConsumptionRate,r.periodGoldSpent/r.inflow);assert.equal(r.systemRemovalRate,r.engravingGold/r.inflow);
+});
