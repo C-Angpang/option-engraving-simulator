@@ -83,3 +83,13 @@ test('box accounting distinguishes transfers, cash and inventory and respects bu
  assert.equal(a.auctionGold,250000);assert.equal(a.boxesUsed,3);
  assert.equal(E.purchaseBox(a,{route:'auction',boxGold:250000,boxSera:500}),false);
 });
+
+test('budget success uses the whole finite pool and accepts natural multi-line wins',()=>{
+ const cfg={pool:3,preferred:3,cost:1,lockMultiplier:2,probs:[.5,0,0,.5],grades:['S','S']};
+ near(E.budgetAnalysis(cfg,1).probability,.5);
+ near(E.budgetAnalysis(cfg,2).probability,.5625);
+ const r=E.budgetAnalysis(cfg,3);near(r.probability,.8515625);near(r.expectedSpent,1.890625);
+ near(E.budgetAnalysis({...cfg,grades:['S']},3).probability,1-Math.pow(.125,3));
+ near(E.budgetAnalysis(cfg,0).probability,0);near(E.budgetAnalysis(cfg,0).expectedSpent,0);
+ near(E.budgetAnalysis({...cfg,start:'first'},2).probability,.75);
+});

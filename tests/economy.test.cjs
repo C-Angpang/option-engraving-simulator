@@ -1,10 +1,10 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const E=require('../assets/engine.js');
 const tier={name:'test',share:1,income:100,rarity:'rare',goals:[{grade:'C',quality:1}],participation:100,seraBudget:20000,inventory:2};
 const base={users:100,days:5,savedDays:1,initialPct:100,dailyPct:50,samples:25,ratio:100,costs:{magic:1,rare:1,unique:1,epic:1},lockMultiplier:1,route:'sera',boxGold:25,boxSera:500,tiers:[tier]};
-test('economy uses seeded samples and cannot spend cash or inventory before completing grades',()=>{
+test('economy uses seeded samples and pays for every used box with unrestricted sera',()=>{
  const a=E.runEconomy(base),b=E.runEconomy(base);assert.deepEqual(a,b);
  assert.equal(a.tiers[0].gradeCompletion,1);assert.ok(a.boxesUsed>0);assert.ok(a.seraSpent>0);
- assert.ok(a.seraSpent<=base.users*tier.seraBudget);assert.equal(a.auctionGold,0);
+ assert.equal(a.seraSpent,a.boxesUsed*base.boxSera);assert.equal(a.auctionGold,0);
  assert.equal(a.goldSpent,a.engravingGold);assert.ok(a.engravingGold<=a.initialGold+a.inflow);
 });
 test('zero gold budget stops all purchases including quality cash purchases',()=>{
@@ -29,10 +29,24 @@ test('exact budgets from integer percentage inputs can pay the exact attempt cos
  const r=E.runEconomy({...base,users:1,samples:1,days:1,savedDays:0,dailyPct:29,costs:{rare:29},tiers:[{...tier,goals:['C'],income:100}]});
  assert.equal(r.engravingGold,29);
 });
-test('cohorts preserve configurable per-user rarity mixes',()=>{
- const r=E.runEconomy({...base,users:10,samples:10,days:1,savedDays:1,dailyPct:0,costs:{rare:2,unique:3,epic:5},tiers:[{...tier,income:100,goals:['C'],rarity:'mixed',rarityMix:{magic:0,rare:0,unique:0,epic:100}}]});
- assert.equal(r.engravingGold,10*9*5);
- assert.throws(()=>E.runEconomy({...base,tiers:[{...tier,rarity:'mixed',rarityMix:{rare:50}}]}),/분포/);
+test('every mixed user owns exactly the specified rarity counts in each slot',()=>{
+ const equipment={weapon:{magic:0,rare:0,unique:0,epic:1},armor:{magic:0,rare:2,unique:3,epic:0},acc:{magic:0,rare:3,unique:0,epic:0}};
+ const r=E.runEconomy({...base,users:10,samples:10,days:1,savedDays:1,dailyPct:0,costs:{rare:2,unique:3,epic:5},tiers:[{...tier,income:100,goals:['C'],rarity:'mixed',equipment}]});
+ assert.equal(r.engravingGold,10*(5+2*2+3*3+3*2));
+ assert.throws(()=>E.runEconomy({...base,tiers:[{...tier,rarity:'mixed',equipment:{...equipment,weapon:{magic:0,rare:0,unique:0,epic:2}}}]}),/개수/);
+});
+test('old whole-user percentage mixes migrate to nine concrete items',()=>{
+ const equipment=E.equipmentFromMix({magic:10,rare:80,unique:10,epic:0});
+ assert.equal(Object.values(equipment.weapon).reduce((a,b)=>a+b),1);
+ assert.equal(Object.values(equipment.armor).reduce((a,b)=>a+b),5);
+ assert.equal(Object.values(equipment.acc).reduce((a,b)=>a+b),3);
+ for(const [rarity,total] of Object.entries({magic:1,rare:7,unique:1,epic:0}))assert.equal(Object.values(equipment).reduce((n,row)=>n+row[rarity],0),total);
+ assert.throws(()=>E.equipmentFromMix({rare:50}),/분포/);
+});
+test('obsolete participation, cash cap, and owned inventory never reduce new box purchases',()=>{
+ const r=E.runEconomy({...base,tiers:[{...tier,participation:0,seraBudget:0,inventory:100000}]});
+ assert.ok(r.boxesUsed>0);assert.equal(r.seraSpent,r.boxesUsed*base.boxSera);
+ assert.equal(r.tiers[0].qualityCompletion,1);assert.equal(r.tiers[0].qualityMeanBoxes,81);
 });
 test('economy reports first-day and period consumption with explicit denominators',()=>{
  const r=E.runEconomy({...base,tiers:[{...tier,goals:['C'],participation:0,inventory:0}]});

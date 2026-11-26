@@ -1,0 +1,9 @@
+# Equipment counts and unrestricted quality analysis
+
+User request: replace percentage rarity mixes with real equipment counts; remove quality participation, sera budgets, and owned boxes. Every active user with a numerical goal tunes it, has no cash cap, and starts with zero boxes. Preserve gold budgets and all whole-population outputs. Separately calculate one-item targets from one S through three B under 1,300,000 gold, preferred kinds 10%, no quality adjustment. Within an engraving kinds remain distinct, including the locked kind; previous attempts do not permanently remove kinds.
+
+Implementation: retain static JS shared math. Equipment is a count matrix for weapon (1), armor (5), accessories (3), each split among magic/rare/unique/epic. Each model user owns exactly that matrix; no random whole-user rarity selection. Existing % settings migrate deterministically to 9 integer items using largest remainders, then allocate highest rarities to weapon, armor, accessories in order; visible counts remain editable. Defaults use explicit per-slot counts. Keep fixed rarity selector as shortcut to all nine of one rarity.
+
+Quality runs after all nine grade goals, as before. Sera route buys all required boxes without a budget; auction route retains the finite gold constraint. Also show theoretical expected boxes after grade completion, separate from period consumption, to explain zero consumption if grades are unfinished. Manual experience removes cash/inventory fields and uses unlimited sera, zero inventory too.
+
+Budget panel compares all 19 unordered minimum-grade multisets of B/A/S (1–3 goals), reports unlimited mean cost and exact probability to finish within the cap, for rare/unique/epic and either weapon or armor/accessory candidate pools. Highest target kind is locked after it appears; simultaneous targets are accepted. Mean below budget is explicitly not guaranteed success.
