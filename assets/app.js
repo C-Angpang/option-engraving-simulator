@@ -9,7 +9,7 @@ const defaults={schema:5,ratio:10,lockMultiplier:10,costs:{...E.COSTS},probs:[.5
  {name:'중하위',share:.30,income:750000,rarity:'mixed',equipment:E.equipmentFromMix({magic:10,rare:80,unique:10,epic:0}),goals:[{grade:'A'},{grade:null},{grade:null}]},
  {name:'하위',share:.30,income:0,active:false,rarity:'rare',goals:[{grade:null},{grade:null},{grade:null}]}]};
 const initialCalc={slot:'weapon',rarity:'unique',count:1,start:'empty',goals:[{grade:'S',quality:3},{grade:'A',quality:null},{grade:'A',quality:null}]};
-let S=clone(defaults),C=clone(initialCalc),X,preferenceDraft=[],toastTimer,calcTimer,runToken=0,economyResultKey=null;
+let S=clone(defaults),C=clone(initialCalc),X,preferenceDraft=[],toastTimer,calcTimer,runToken=0,economyResultKey=null,economyChartData=null,economyChartMode='line';
 function validateSaved(settings,calc){
  const integer=(v,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
  for(const k of ['users','days','savedDays','initialPct','dailyPct','samples','ratio','lockMultiplier','boxGold','boxSera'])if(!integer(settings[k],['savedDays','initialPct','dailyPct'].includes(k)?0:1))throw Error('저장된 숫자 설정');
@@ -172,18 +172,39 @@ $('economy-form').addEventListener('submit',e=>{e.preventDefault();try{
  }catch(err){showError('economy-settings-error',err);}});
 
 function metric(label,value,note,id=''){return `<article class="card metric"><span>${label}</span><strong ${id?'id="'+id+'"':''}>${value}</strong><small>${note}</small></article>`;}
-function chart(data){const W=900,H=210,L=72,R=15,T=15,B=28,max=Math.max(1,...data.map(x=>x.engravingGold+x.auctionGold)),step=(W-L-R)/Math.max(1,data.length-1),y=v=>T+(1-v/max)*(H-T-B);let cumulative=0,auction=0;
- const rows=data.map((d,i)=>{cumulative+=d.engravingGold;auction+=d.auctionGold;return{x:L+i*step,a:cumulative,b:auction};}),hi=Math.max(1,...rows.map(x=>x.a+x.b)),cy=v=>T+(1-v/hi)*(H-T-B);
- let svg=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="일별 누적 시스템 회수 골드와 경매장 이전 골드">`;
- for(let i=0;i<4;i++){let v=hi*i/3;svg+=`<line x1="${L}" x2="${W-R}" y1="${cy(v)}" y2="${cy(v)}" stroke="#e5eaf0"/><text x="${L-8}" y="${cy(v)+4}" text-anchor="end" fill="#718092" font-size="10">${gold(v).replace(' 골드','')}</text>`;}
- for(const [key,color] of [['a','#a98242'],['b','#3b7797']])svg+=`<polyline points="${rows.map(r=>r.x+','+cy(r[key])).join(' ')}" fill="none" stroke="${color}" stroke-width="3"/>`;
- svg+=`<text x="${L}" y="${H-5}" fill="#718092" font-size="11">1일</text><text x="${W-R}" y="${H-5}" text-anchor="end" fill="#718092" font-size="11">${data.length}일</text></svg>`;return svg;
+const cohortColors=['#a98242','#3b7797','#57947e','#8c72a5','#92a0ad','#b76150','#688caa','#798a45','#b77f9d','#53716c'];
+function chart(result,mode){
+ const W=window.innerWidth<=760?500:900,H=290,L=90,R=20,T=18,B=42,plot=W-L-R,tiers=result.tiers,totals=tiers.map(()=>0);
+ const rows=Array.from({length:result.days},(_,d)=>{const values=tiers.map((t,i)=>(totals[i]+=t.dailyEngraving[d]));return{day:d+1,values,total:values.reduce((n,v)=>n+v,0)};}),last=rows[rows.length-1],max=last.total,hi=Math.max(1,max),y=v=>T+(1-v/hi)*(H-T-B),lineX=i=>result.days===1?L+plot/2:L+i*plot/(result.days-1);
+ let svg=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" data-chart-total="${max}" aria-label="${mode==='stacked'?'유저층별 누적 막대':'전체 누적 선'} 그래프 · 각인 골드 · 단위 골드">`;
+ for(let i=0;i<(max?4:1);i++){const v=hi*i/3;svg+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e5eaf0"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" fill="#718092" font-size="13">${gold(v).replace(' 골드','')}</text>`;}
+ let ticks;
+ if(mode==='stacked'){
+  const count=Math.min(28,rows.length),indices=Array.from({length:count},(_,i)=>count===1?0:Math.round(i*(rows.length-1)/(count-1))),width=Math.min(40,plot/count*.7),x=i=>rows.length===1?L+plot/2:L+width/2+i*(plot-width)/(rows.length-1);
+  for(const d of indices){const row=rows[d];let bottom=0;for(let t=0;t<tiers.length;t++){const value=row.values[t];svg+=`<rect data-tier="${t}" data-day="${row.day}" data-value="${value}" x="${x(d)-width/2}" y="${y(bottom+value)}" width="${width}" height="${Math.max(0,y(bottom)-y(bottom+value))}" fill="${cohortColors[t%cohortColors.length]}"><title>${row.day}일 · ${esc(tiers[t].name)}: ${gold(value)}</title></rect>`;bottom+=value;}}
+  ticks=indices.filter((_,i)=>i===0||i===indices.length-1||i%Math.ceil(indices.length/(W<900?3:5))===0).map(d=>({x:x(d),day:d+1}));
+ }else{
+  svg+=`<polyline points="${rows.map((r,i)=>lineX(i)+','+y(r.total)).join(' ')}" fill="none" stroke="#a98242" stroke-width="3"/><circle cx="${lineX(rows.length-1)}" cy="${y(max)}" r="3" fill="#a98242"><title>${result.days}일 누적 각인 골드: ${gold(max)}</title></circle>`;
+  ticks=Array.from({length:Math.min(W<900?4:6,rows.length)},(_,i)=>{const d=rows.length===1?0:Math.round(i*(rows.length-1)/(Math.min(W<900?4:6,rows.length)-1));return{x:lineX(d),day:d+1};});
+ }
+ for(const tick of ticks)svg+=`<text x="${tick.x}" y="${H-12}" text-anchor="middle" fill="#718092" font-size="13">${tick.day}일</text>`;
+ if(!max)svg+=`<text x="${L+plot/2}" y="${T+(H-T-B)/2}" text-anchor="middle" fill="#718092" font-size="13">기간 내 각인 골드 지출이 없습니다.</text>`;
+ return svg+'</svg>';
 }
+function renderEconomyChart(){
+ if(!economyChartData||!$('economy-chart'))return;
+ $('economy-chart').innerHTML=chart(economyChartData,economyChartMode);
+ $('economy-chart-legend').innerHTML=economyChartMode==='stacked'?economyChartData.tiers.map((t,i)=>`<span><i class="dot" style="background:${cohortColors[i%cohortColors.length]}"></i>${esc(t.name)}</span>`).join(''):'<span><i class="dot" style="background:#a98242"></i>전체 유저층의 누적 각인 골드</span>';
+ document.querySelectorAll('[data-chart-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.chartMode===economyChartMode)));
+}
+$('economy-result').addEventListener('click',event=>{const b=event.target.closest('[data-chart-mode]');if(!b||!economyChartData)return;economyChartMode=b.dataset.chartMode;renderEconomyChart();});
+let chartResizeFrame;window.addEventListener('resize',()=>{cancelAnimationFrame(chartResizeFrame);chartResizeFrame=requestAnimationFrame(renderEconomyChart);});
+
 function runEconomy(){
- $('economy-error').hidden=true;$('economy-result').innerHTML='<div class="card empty-state">설정한 목표와 예산으로 경제 분석을 실행하고 있습니다.</div>';$('run-economy').disabled=true;$('run-economy').textContent='분석 중…';const settings=clone(S),key=JSON.stringify(settings);
+ economyChartData=null;$('economy-error').hidden=true;$('economy-result').innerHTML='<div class="card empty-state">설정한 목표와 예산으로 경제 분석을 실행하고 있습니다.</div>';$('run-economy').disabled=true;$('run-economy').textContent='분석 중…';const settings=clone(S),key=JSON.stringify(settings);
  setTimeout(()=>{try{const r=E.runEconomy(settings),rate=n=>n===null?'—':pct(n);
  if(JSON.stringify(S)!==key){$('economy-result').innerHTML='<div class="card empty-state">분석 중 설정이 변경됐습니다. 새 설정으로 다시 실행해 주세요.</div>';return;}
- economyResultKey=key;
+ economyResultKey=key;economyChartData=r;
  $('economy-result').innerHTML=`<div class="metrics cols4">
  ${metric('도입 당일 예상 소비 골드',gold(r.firstDayGoldSpent),'각인 + 경매장 박스 구매 골드','firstday-gold-spent')}
  ${metric(settings.days+'일 누적 예상 소비 골드',gold(r.periodGoldSpent),'설정 기간·예산 안의 유저 골드 지출','period-gold-spent')}
@@ -191,9 +212,10 @@ function runEconomy(){
  ${metric('신규 공급 대비 기간 소비율',rate(r.periodConsumptionRate),'누적 소비 골드 ÷ 기간 중 신규 공급 골드','period-consumption-rate')}</div>
  <div class="supply-readout"><span>초기 보유 골드 <strong id="supply-initial">${gold(r.initialGold)}</strong></span><span>기간 중 신규 공급 <strong id="supply-period">${gold(r.inflow)}</strong></span><span>보유 + 신규 공급 <strong>${gold(r.totalSupply)}</strong></span><span>보유·공급 합계 대비 소비율 <strong>${rate(r.totalSupplyConsumptionRate)}</strong></span></div>
  <div class="metrics cols4">${metric('시스템 골드 회수',gold(r.engravingGold),'각인 비용만 합산 · 신규 공급 대비 '+rate(r.systemRemovalRate))}${metric('박스 구매 골드 이전',gold(r.auctionGold),'경매장 구매 · 시스템 회수에서 제외')}${metric('예상 구매 세라',int(r.seraSpent)+'세라','구매 한도 없음 · 보유 박스 0개')}${metric('총 칼레이도 박스 사용',int(r.boxesUsed)+'개','기간 안에 등급을 마친 유저의 구매량')}</div>
- <div class="notice" id="full-goal-boxes"><strong>등급 완성 후 박스 기대량</strong> ${r.tiers.filter(t=>t.active).map(t=>esc(t.name)+': 유저당 '+dec(t.qualityMeanBoxes)+'개').join(' · ')}<br>기간 내 실제 사용 예측과 별개로, 각 유저가 9부위의 등급 목표를 모두 완성한 뒤 수치 목표까지 맞추는 평균입니다.</div><div class="card"><div class="card-head"><h3>기간 내 누적 골드 지출</h3><span class="tag">고정 시드</span></div><div class="card-body">${chart(r.daily)}<div class="legend"><span><i class="dot" style="background:#a98242"></i>시스템 회수</span><span><i class="dot" style="background:#3b7797"></i>경매장 이전</span></div></div></div>
+ <div class="notice" id="full-goal-boxes"><strong>등급 완성 후 박스 기대량</strong> ${r.tiers.filter(t=>t.active).map(t=>esc(t.name)+': 유저당 '+dec(t.qualityMeanBoxes)+'개').join(' · ')}<br>기간 내 실제 사용 예측과 별개로, 각 유저가 9부위의 등급 목표를 모두 완성한 뒤 수치 목표까지 맞추는 평균입니다.</div><div class="card" id="economy-chart-card"><div class="card-head"><h3>기간 내 누적 골드 지출</h3><div class="chart-modes" role="group" aria-label="골드 그래프 표시 방식"><button class="btn small" data-chart-mode="line" aria-pressed="true">누적 선 그래프</button><button class="btn small" data-chart-mode="stacked" aria-pressed="false">유저층별 누적 막대</button></div></div><div class="card-body"><p class="help">각인 비용으로 회수한 골드만 표시합니다. 막대의 전체 높이는 해당 일자까지의 누적 금액이며, 색상은 유저층별 기여 금액입니다.</p><div id="economy-chart"></div><div class="legend" id="economy-chart-legend"></div></div></div>
  <div class="card" style="margin-top:18px"><div class="card-head"><h3>유저층별 예상 소비 골드와 기여도</h3></div><div class="table-scroll"><table><thead><tr><th>유저층·예상 인원</th><th>등급 / 수치 목표</th><th>예상 소비 골드</th><th>전체 소비 비중</th><th>유저당 골드 소비</th><th>9부위 등급 완료</th><th>수치 완료¹</th><th>유저당 기간 박스 / 세라</th><th>등급 완성 후 9부위 기대 박스²</th></tr></thead><tbody>${r.tiers.map(t=>`<tr><td><strong>${esc(t.name)}</strong><small>${pct(t.share)} · ${dec(t.population)}명</small></td><td>${gradeLabel(t.goals)||'—'}<small>${qualityLabel(t.goals)||'—'} · ${t.active?'참여':'계산 제외'}</small></td><td>${gold(t.goldSpent)}<small>계층 신규 공급 대비 ${rate(t.periodConsumptionRate)}</small></td><td>${pct(t.spendingShare)}</td><td>${gold(t.perUserGold)}</td><td>${t.active?pct(t.gradeCompletion):'—'}</td><td>${t.qualityCompletion===null?'수치 목표 없음':pct(t.qualityCompletion)}</td><td>${dec(t.population?t.boxesUsed/t.population:0)}개<small>${int(t.population?t.seraSpent/t.population:0)}세라</small></td><td>${t.active?dec(t.qualityMeanBoxes)+'개':'—'}</td></tr>`).join('')}</tbody></table></div><div class="card-body"><p class="help">¹ 수치 목표가 있는 전체 유저 중 기간 내 9부위 수치까지 마친 비율입니다. ² 모든 등급을 완성했다고 가정한 평균 박스 수로, 각인 직후 이미 충족된 수치는 추가 소모 0개입니다.</p><p class="help">골드 소비에는 경매장 박스 구매가 포함되지만, 시스템 회수는 각인 비용만 계산합니다. 거래 수수료는 제외합니다. 비율의 기준 골드가 0이면 —로 표시합니다.</p></div></div>
  <details class="card explanation"><summary>소비율 계산 기준과 예산 해석</summary><p>당일 소비율 = 도입 당일 예상 소비 ÷ 초기 보유 골드. 기간 소비율 = 기간 누적 예상 소비 ÷ 같은 기간의 신규 공급 골드. 보유·공급 합계 대비 소비율은 초기 보유와 신규 공급을 더한 값을 기준으로 합니다.</p><p>무기 1부위 → 방어구 5부위 → 장신구 3부위 순서로 등급 목표를 확보합니다. 이후 수치 목표가 있는 유저는 모두 박스를 사용합니다. 세라 구매에는 한도가 없으며, 경매장 구매에는 남은 골드 예산을 적용합니다. 초기 투자 예산과 매일 추가되는 골드 예산을 초과해 지출하지 않습니다.</p><p>목표 비용 계산 화면은 목표 달성까지의 무제한 평균입니다. 이 화면은 ${settings.days}일 안의 예상 지출과 달성률이므로, 고비용 목표는 기간 안에 완료되지 않을 수 있습니다. 각인에 참여하지 않는 유저층도 전체 인원과 설정한 골드 수급에 포함합니다. ${coverageNote(settings)}</p></details>`;
+ renderEconomyChart();
  }catch(e){economyResultKey=key;$('economy-result').innerHTML='<div class="card empty-state">분석을 완료하지 못했습니다. 목표와 등급 확률·예산을 확인한 뒤 다시 실행해 주세요.</div>';showError('economy-error',e);}finally{$('run-economy').disabled=false;$('run-economy').textContent='경제 분석 실행';}},30);
 }
 $('run-economy').addEventListener('click',runEconomy);

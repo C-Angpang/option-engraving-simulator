@@ -129,7 +129,7 @@ function runEconomy(s){
   const t=s.tiers[ti],income=finite(t.income,'일일 수급'),population=users*t.share,scale=population/samples,active=t.active!==false,goals=normalizeGoals(t.goals||[]),qa=qualityAnalysis(goals);
   if(active&&!goals.length)throw new RangeError('등급 목표를 확인해 주세요.');
   const equipment=equipmentForTier(t);
-  const out={...t,active,equipment,qualityMeanBoxes:9*qa.randomInitialMeanBoxes,population,initialGold:population*income*saved,inflow:population*income*days,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
+  const out={...t,active,equipment,qualityMeanBoxes:9*qa.randomInitialMeanBoxes,dailyEngraving:Array(days).fill(0),population,initialGold:population*income*saved,inflow:population*income*days,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
   initialGold+=out.initialGold;inflow+=out.inflow;
   if(!active||population===0){tiers.push(out);continue;}
   const configs=PIECES.flatMap(p=>Object.entries(equipment[p.slot]).flatMap(([rarity,count])=>Array.from({length:count},()=>({pool:p.pool,preferred:Math.max(1,Math.round(p.pool*ratio)),cost:costs[rarity],lockMultiplier:s.lockMultiplier??10,probs:s.probs,goals}))));
@@ -155,7 +155,7 @@ function runEconomy(s){
      paid+=take;if(paid<job.count)break;
      if(job.finish==='grade')gradeDone++;if(job.finish==='quality')qualityDone++;j++;paid=0;
     }
-    for(const key of Object.keys(totals)){const amount=(a[key]-before[key])*scale;out[key]+=amount;daily[d][key]+=amount;}
+    for(const key of Object.keys(totals)){const amount=(a[key]-before[key])*scale;out[key]+=amount;daily[d][key]+=amount;if(key==='engravingGold')out.dailyEngraving[d]+=amount;}
    }
    if(gradeDone===9)out.gradeCompletion++;
    if(participating&&qualityDone===9)out.qualityFinished++;

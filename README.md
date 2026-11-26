@@ -35,6 +35,8 @@
 
 등급 목표는 무기 1부위 → 방어구 5부위 → 장신구 3부위 순으로 진행하고, 9부위의 등급 목표 이후 수치 목표가 있는 모든 유저가 수치를 조절합니다. 기간 안의 실제 지출·달성률은 무제한 목표 기대 비용과 다릅니다. 각인 목표가 비싸면 기간 중 수치 조절 단계에 도달하지 못할 수 있습니다. 그래서 기간 내 박스 소비량 외에, 등급을 완성한 뒤 9부위의 수치 목표까지 맞추는 이론적 평균 박스 수를 별도로 표시합니다. 각인 직후 무작위 수치가 이미 목표를 충족한 경우 추가 박스는 0개로 계산합니다.
 
+기간 내 누적 골드 지출 그래프는 각인으로 시스템에서 회수한 골드만 표시합니다. 전체 누적 선 그래프와 유저층별 누적 막대 그래프를 전환할 수 있습니다. 막대 색상은 유저층별 기여 금액이고, 높이는 해당 일자까지의 누적 금액입니다. 긴 기간은 최대 28개 시점으로 표시합니다. 경매장 구매 골드는 그래프에서 제외하며 별도 지출 집계는 유지합니다.
+
 ## 130만 골드 한도 분석
 
 목표 비용 계산 탭 아래에서 수치 조절 없이 장비 한 개의 목표를 비교합니다. B/A/S의 순서 없는 1~3줄 목표는 총 19가지입니다. 각 목표는 최소 등급으로, B는 B/A/S를 모두 인정합니다. 무기(68개 중 선호 7개), 방어구·장신구(38개 중 선호 4개)의 유한 후보를 사용하며, 레어/유니크/에픽별 평균 비용과 1,300,000 골드 내 달성 확률을 계산합니다. 선호 비율은 이 비교에서 10%로 고정하고, 설정한 등급 확률·각인 비용·잠금 배율은 함께 적용합니다.
@@ -51,7 +53,7 @@ npm test
 npm run build
 TEST_BASE_URL=http://127.0.0.1:8765 node tests/browser-check.cjs
 TEST_BASE_URL=http://127.0.0.1:8765 node --test tests/browser-regressions.cjs
-TEST_BASE_URL=http://127.0.0.1:8765 node --test tests/economy-dashboard.cjs tests/counts-budget.cjs
+TEST_BASE_URL=http://127.0.0.1:8765 node --test tests/economy-dashboard.cjs tests/counts-budget.cjs tests/economy-chart.cjs
 ```
 
 `npm run build`는 CSS와 JavaScript를 모두 포함한 단일 HTML을 `dist/option-engraving-simulator.html`에 만듭니다. 이 파일만 내려받아 사용할 수 있습니다.

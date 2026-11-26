@@ -71,3 +71,10 @@ test('reported consumption includes auction transfers while removal excludes the
  assert.ok(r.auctionGold>0);assert.equal(r.periodGoldSpent,r.engravingGold+r.auctionGold);
  assert.equal(r.periodConsumptionRate,r.periodGoldSpent/r.inflow);assert.equal(r.systemRemovalRate,r.engravingGold/r.inflow);
 });
+test('cohort daily engraving histories conserve totals and exclude auction transfers',()=>{
+ const r=E.runEconomy({...base,route:'auction',tiers:[{...tier,share:.6},{...tier,name:'second',share:.3},{name:'inactive',share:.1,income:100,active:false,goals:[],rarity:'rare'}]});
+ assert.ok(r.auctionGold>0);
+ for(const t of r.tiers){assert.equal(t.dailyEngraving.length,base.days);assert.ok(Math.abs(t.dailyEngraving.reduce((a,b)=>a+b,0)-t.engravingGold)<1e-8);}
+ for(let d=0;d<base.days;d++)assert.ok(Math.abs(r.tiers.reduce((n,t)=>n+t.dailyEngraving[d],0)-r.daily[d].engravingGold)<1e-8);
+ assert.deepEqual(r.tiers[2].dailyEngraving,Array(base.days).fill(0));
+});
