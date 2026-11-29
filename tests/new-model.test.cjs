@@ -1,5 +1,16 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),E=require('../assets/engine.js');
 const cfg={pool:80,preferred:8,cost:30000,lockMultiplier:10,probs:[.5,.3,.15,.05]};
+test('boxes follow all-nine engraving or only the final completed piece at the deadline',()=>{
+ for(const completed of [0,1,4,8,9]){
+  const s=E.defaultSettings();Object.assign(s,{users:1,samples:1,days:1,poolSize:3,ratio:100,dailyPct:0});s.costs.rare=1;
+  s.tiers=[{...s.tiers[0],share:1,initialGold:completed,income:0,items:s.tiers[0].items.map(x=>({...x,rarity:'rare',preferredCount:1})),boxGoals:[{grade:'S',quality:1}]}];
+  const r=E.runEconomy(s),t=r.tiers[0],indices=completed===9?[0,1,2,3,4,5,6,7,8]:completed?[completed-1]:[];
+  a.deepEqual(t.boxItemCompletion,Array.from({length:9},(_,i)=>indices.includes(i)?1:0));
+  const rng=E.seeded(s.seed),brng=E.seeded(s.seed+991),jobs=s.tiers[0].items.map(()=>E.sampleTypeJob({pool:3,preferred:3,preferredCount:1,cost:1,lockMultiplier:10,probs:s.probs},rng));
+  const expected=indices.reduce((sum,i)=>sum+E.sampleBoxJob({goals:s.tiers[0].boxGoals,lines:jobs[i].lines,probs:s.probs},brng).boxesUsed,0);
+  a.equal(r.boxesUsed,expected);a.equal(r.goldSpent,completed);a.equal(t.boxCompletion,completed===9?1:0);
+ }
+});
 test('type goals match independent hypergeometric reference and ignore grade probabilities',()=>{for(const [preferredCount,want] of [[1,109449.368],[2,1708035.714],[3,44014285.714]]){const r=E.typeAnalysis({...cfg,preferredCount});a.ok(Math.abs(r.meanGold-want)<1);a.equal(E.typeAnalysis({...cfg,preferredCount,probs:[1,0,0,0]}).meanGold,r.meanGold);}a.ok(E.typeAnalysis({...cfg,pool:100,preferred:10,preferredCount:3}).meanGold>0);});
 test('box matching uses distinct eligible lines and any valid assignment',()=>{const lines=[{name:'a',grade:'S',quality:5},{name:'b',grade:'S',quality:1},{name:'c',grade:'A',quality:2}],wanted=new Set(['a','b','c']);a.equal(E.meetsQuality(lines,[{grade:'S',quality:1}],wanted),true);a.equal(E.meetsQuality(lines,[{grade:'S',quality:1},{grade:'S',quality:1}],wanted),false);a.equal(E.meetsQuality(lines,[{grade:'A',quality:2},{grade:'S',quality:5}],wanted),true);});
 test('five-tier box reroll preserves types and the one locked line, changes grade too',()=>{const lines=['a','b','c'].map(name=>({name,grade:'S',quality:1}));const r=E.rollBox(lines,1,()=>.99,[1,0,0,0]);a.deepEqual(r[1],lines[1]);a.equal(r[0].grade,'C');a.equal(r[0].quality,5);a.deepEqual(r.map(x=>x.name),['a','b','c']);});

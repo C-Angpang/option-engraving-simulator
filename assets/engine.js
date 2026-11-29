@@ -157,17 +157,21 @@ function validateSettings(s){
 function runEconomy(s){
  validateSettings(s);const {users,days,samples}=s,tiers=[],daily=Array.from({length:days},()=>({engravingGold:0}));let initialGold=0,inflow=0;
  for(let ti=0;ti<s.tiers.length;ti++){
-  const t=s.tiers[ti],population=users*t.share,scale=population/samples,goals=normalizeGoals(t.boxGoals||[]),out={...t,population,initialGold:population*t.initialGold,inflow:population*t.income*days,engravingGold:0,boxNormalUses:0,boxLockedUses:0,boxesUsed:0,gradeCompletion:0,boxCompletion:goals.length?0:null,dailyEngraving:Array(days).fill(0),itemCompletion:Array(9).fill(0)};initialGold+=out.initialGold;inflow+=out.inflow;
+  const t=s.tiers[ti],population=users*t.share,scale=population/samples,goals=normalizeGoals(t.boxGoals||[]),out={...t,population,initialGold:population*t.initialGold,inflow:population*t.income*days,engravingGold:0,boxNormalUses:0,boxLockedUses:0,boxesUsed:0,gradeCompletion:0,boxCompletion:goals.length?0:null,dailyEngraving:Array(days).fill(0),itemCompletion:Array(9).fill(0),boxItemCompletion:Array(9).fill(0)};initialGold+=out.initialGold;inflow+=out.inflow;
   if(t.active!==false&&population>0){const rng=seeded((s.seed??97531)+ti*1013),brng=seeded((s.seed??97531)+ti*1013+991),configs=t.items.map(x=>({pool:s.poolSize,preferred:Math.max(1,Math.round(s.poolSize*s.ratio/100)),preferredCount:x.preferredCount,cost:s.costs[x.rarity],lockMultiplier:s.lockMultiplier,probs:s.probs}));
    for(let u=0;u<samples;u++){
     const jobs=configs.map(c=>sampleTypeJob(c,rng));let money=Math.round(t.initialGold*s.initialPct),item=0,segment=0,paid=0;
     for(let d=0;d<days;d++){money+=Math.round(t.income*s.dailyPct);let spent=0;
      while(item<9){const job=jobs[item];if(segment<job.segments.length){const seg=job.segments[segment],take=Math.min(seg.count-paid,Math.floor(money/(seg.unit*100)));money-=take*seg.unit*100;spent+=take*seg.unit;paid+=take;if(paid<seg.count)break;segment++;paid=0;continue;}
-      out.itemCompletion[item]++;if(goals.length){const box=sampleBoxJob({goals,lines:job.lines,probs:s.probs},brng);out.boxNormalUses+=box.boxNormalUses*scale;out.boxLockedUses+=box.boxLockedUses*scale;}item++;segment=0;
+      out.itemCompletion[item]++;item++;segment=0;
      }
      out.engravingGold+=spent*scale;out.dailyEngraving[d]+=spent*scale;daily[d].engravingGold+=spent*scale;
-    }if(item===9){out.gradeCompletion++;if(goals.length)out.boxCompletion++;}
-   }out.gradeCompletion/=samples;if(goals.length)out.boxCompletion/=samples;out.itemCompletion=out.itemCompletion.map(n=>n/samples);
+    }
+    // Unlimited sera/time: all-nine finishers use boxes on all pieces; otherwise
+    // the deadline permits only the last completed piece, never the unfinished one.
+    if(goals.length){const targets=item===9?jobs.map((_,i)=>i):item>0?[item-1]:[];for(const i of targets){const box=sampleBoxJob({goals,lines:jobs[i].lines,probs:s.probs},brng);out.boxNormalUses+=box.boxNormalUses*scale;out.boxLockedUses+=box.boxLockedUses*scale;out.boxItemCompletion[i]++;}}
+    if(item===9){out.gradeCompletion++;if(goals.length)out.boxCompletion++;}
+   }out.gradeCompletion/=samples;if(goals.length)out.boxCompletion/=samples;out.itemCompletion=out.itemCompletion.map(n=>n/samples);out.boxItemCompletion=out.boxItemCompletion.map(n=>n/samples);
   }
   out.boxesUsed=out.boxNormalUses+10*out.boxLockedUses;out.seraSpent=out.boxesUsed*s.boxSera;out.goldSpent=out.engravingGold;out.perUserGold=population?out.goldSpent/population:0;out.personalConsumptionRate=t.initialGold+t.income*days?out.perUserGold/(t.initialGold+t.income*days):null;tiers.push(out);
  }
