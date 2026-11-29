@@ -7,7 +7,7 @@
 <script defer src="assets/engine.js"></script><script defer src="assets/options.js"></script><script defer src="assets/app.js"></script>
 </head>
 <body>
-<header class="top"><div class="wrap topbar"><div><span class="eyebrow">던전앤파이터 클래식 · 기획 시뮬레이션</span><h1>옵션 각인 시뮬레이터</h1><p>3옵션 확정 · 한 줄 잠금 · 칼레이도 수치 조절</p></div><button id="open-settings" class="btn ghost">확률·비용 설정</button></div>
+<header class="top"><div class="wrap topbar"><div><span class="eyebrow">던전앤파이터 클래식 · 기획 시뮬레이션</span><h1>옵션 각인 시뮬레이터</h1><p>3옵션 확정 · 한 줄 잠금 · 칼레이도 수치 조절</p></div><button id="open-settings" class="btn ghost">후보·확률·비용 설정</button></div>
 <nav class="wrap tabs" aria-label="시뮬레이터 메뉴"><button data-tab="econ" aria-selected="true">01　전체 유저 경제 분석</button><button data-tab="calc" aria-selected="false">02　목표 비용 계산</button><button data-tab="exp" aria-selected="false">03　직접 각인 체험</button></nav></header>
 <main class="wrap">
 <div class="assumptions" id="assumptions"></div>
@@ -15,7 +15,7 @@
 <div class="page-head"><div><h2>어디까지 투자할까요?</h2><p>원하는 옵션의 등급과 수치 목표를 각각 정하고, 장비 한 부위부터 전체 세팅까지 비교합니다.</p></div><button class="btn" id="save-settings">현재 설정 저장</button></div>
 <div class="calc-grid"><form id="calc-form" class="card form-card"><div class="card-head"><h3>내 각인 목표</h3><span class="tag">최대 3줄</span></div><div class="card-body">
 <div class="row2"><label>계산 부위<select id="calc-slot"><option value="weapon">무기 1부위</option><option value="armor">방어구 5부위</option><option value="acc">장신구 3부위</option><option value="all">전체 9부위</option></select></label><label>장비 등급<select id="calc-rarity"><option value="magic">매직</option><option value="rare">레어</option><option value="unique" selected>유니크·크로니클</option><option value="epic">에픽</option></select></label></div>
-<div class="row2"><label>계산 부위 수<input id="calc-count" type="number" min="1" max="9" step="1" value="1" required></label><label>선호 옵션 비율 (%)<input id="calc-ratio" type="number" min="1" max="100" step="1" value="10" required></label></div>
+<div class="row2"><label>계산 부위 수<input id="calc-count" type="number" min="1" max="9" step="1" value="1" required></label></div><div class="row2"><label>전체 옵션 후보 수<input id="calc-pool" type="number" min="3" max="200" step="1" value="80" required></label><label>선호 옵션 비율 (%)<input id="calc-ratio" type="number" min="0.1" max="100" step="0.1" value="10" required></label></div>
 <div class="goal-caption"><span>목표 옵션</span><span>최소 등급</span><span>수치 목표</span></div><div id="calc-goals"></div>
 <p class="help">등급은 선택값 이상이면 성공합니다. 수치는 <strong>1이 최고, 10이 최저</strong>입니다. 3은 1~3단계를 인정하고 X는 수치를 무시합니다.</p>
 <label>시작 상태<select id="calc-start"><option value="empty">각인 없음</option><option value="first">첫 목표 등급의 선호 옵션 한 줄 보유</option></select></label>
@@ -38,7 +38,7 @@
 <section id="view-exp" aria-label="직접 각인 체험" hidden>
 <div class="page-head"><div><h2>직접 각인해 보기</h2><p>잠금은 각인에만 적용됩니다. 칼레이도 박스는 잠근 옵션까지 포함해 세 줄의 수치를 모두 바꿉니다.</p></div><button id="exp-reset" class="btn">체험 초기화</button></div>
 <div class="experience-grid"><div><div class="card"><div class="card-head"><h3>체험 목표</h3><button id="choose-preferences" class="btn small">선호 옵션 선택</button></div><div class="card-body"><div class="row2"><label>장비 부위<select id="exp-slot"><option value="weapon">무기</option><option value="armor">방어구</option><option value="acc">장신구</option></select></label><label>장비 등급<select id="exp-rarity"><option value="magic">매직</option><option value="rare">레어</option><option value="unique">유니크·크로니클</option><option value="epic">에픽</option></select></label></div><div class="goal-caption"><span>목표 옵션</span><span>최소 등급</span><span>수치 목표</span></div><div id="exp-goals"></div><p id="exp-preferences" class="help"></p>
-<label>총 골드 예산<input id="exp-gold-budget" type="number" min="0" step="1" value="20000000"></label><p class="help">수치 조절은 세라 구매 한도 없음·보유 박스 0개로 진행합니다. 경매장 구매를 선택하면 골드 예산을 사용합니다.</p></div></div></div>
+<label>총 골드 예산<input id="exp-gold-budget" type="text" data-formatted inputmode="numeric" value="20,000,000"></label><p class="help">수치 조절은 세라 구매 한도 없음·보유 박스 0개로 진행합니다. 경매장 구매를 선택하면 골드 예산을 사용합니다.</p></div></div></div>
 <div><div class="equipment"><div class="equipment-heading"><h3 id="exp-equipment-title">유니크 무기</h3><span id="exp-goal-state" class="tag">각인 전</span></div><div id="engrave-lines"></div></div>
 <div id="exp-status" class="notice" aria-live="polite"></div><div class="exp-actions"><button id="exp-roll" class="btn">각인 1회</button><button id="exp-auto-grade" class="btn gold">등급 목표까지 각인</button><button id="exp-stop" class="btn" disabled>중지</button></div><div class="exp-actions"><button id="exp-quality-once" class="btn">박스 1개 사용</button><button id="exp-auto-quality" class="btn">수치 목표까지 조절</button></div>
 <p class="help" id="exp-next-cost"></p><div id="exp-account" class="metrics cols2"></div><details class="card explanation"><summary>최근 체험 기록</summary><div id="exp-log"></div></details>

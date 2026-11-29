@@ -32,7 +32,7 @@ test('legacy percent settings migrate without losing goals or income and ignore 
 test('the separate 1.3m reference keeps ten percent preference when the main calculator changes',async()=>{
  const {context,page}=await fresh();try{
  await page.click('[data-tab="calc"]');const before=await page.textContent('#budget-result');await page.fill('#calc-ratio','100');await page.locator('#calc-ratio').dispatchEvent('change');
- assert.equal(await page.textContent('#budget-result'),before);assert.ok((await page.textContent('#budget-assumptions')).includes('10/100'));
+ assert.equal(await page.textContent('#budget-result'),before);assert.ok((await page.textContent('#budget-assumptions')).includes('8/80'));
  }finally{await context.close();}
 });
 test('fixed-rarity presets replace count previews and ignore incomplete mixed drafts',async()=>{

@@ -18,8 +18,8 @@ test('fractional cohort shares and large direct gold balances save and survive r
  await page.locator('#economy-form button.gold').click();
  assert.equal(await page.locator('#economy-dialog').evaluate(e=>e.open),false);
  await page.reload();await page.waitForSelector('#period-gold-spent');await page.click('#open-economy');
- assert.equal(await page.inputValue('#tier-initial-gold-0'),'100000000000');assert.equal(await page.inputValue('#tier-income-0'),'0');
- assert.equal(await page.inputValue('#tier-initial-gold-4'),'50000000');
+ assert.equal(await page.inputValue('#tier-initial-gold-0'),'100,000,000,000');assert.equal(await page.inputValue('#tier-income-0'),'0');
+ assert.equal(await page.inputValue('#tier-initial-gold-4'),'50,000,000');
  assert.equal(await page.inputValue('#tier-share-0'),'0.1');
  await page.locator('#economy-dialog [data-close]').click();
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('engraving-three-v6')));
@@ -34,10 +34,10 @@ test('v5 balances migrate once and the old default shares become 0.1 and 9.9 per
  await page.goto(url);await page.waitForSelector('#period-gold-spent');
  await page.evaluate(()=>{const old=JSON.parse(localStorage.getItem('engraving-three-v6')||localStorage.getItem('engraving-three-v5'));old.schema=5;old.settings.schema=5;old.settings.savedDays=7;old.settings.tiers[0].share=.01;old.settings.tiers[1].share=.09;for(const t of old.settings.tiers)delete t.initialGold;localStorage.removeItem('engraving-three-v6');localStorage.setItem('engraving-three-v5',JSON.stringify(old));});
  await page.reload();await page.waitForSelector('#period-gold-spent');await page.click('#open-economy');
- assert.equal(await page.inputValue('#tier-initial-gold-0'),'35000000');assert.equal(await page.inputValue('#tier-share-0'),'0.1');
+ assert.equal(await page.inputValue('#tier-initial-gold-0'),'35,000,000');assert.equal(await page.inputValue('#tier-share-0'),'0.1');
  await page.fill('#tier-income-0','9000000');await page.locator('#economy-form button.gold').click();
  await page.reload();await page.waitForSelector('#period-gold-spent');await page.click('#open-economy');
- assert.equal(await page.inputValue('#tier-initial-gold-0'),'35000000');
+ assert.equal(await page.inputValue('#tier-initial-gold-0'),'35,000,000');
  }finally{await page.close();}
 });
 test('custom old shares are preserved and decimal shares above one-place precision are rejected',async()=>{

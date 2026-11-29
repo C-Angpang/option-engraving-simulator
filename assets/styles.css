@@ -7,3 +7,6 @@
 .equipment-counts table{font-size:11px}.equipment-counts th,.equipment-counts td{padding:7px 5px}.equipment-counts input{width:70px;min-width:60px;padding:7px;margin:0}.equipment-summary{color:var(--ink)}.budget-panel{margin-top:25px}.budget-panel th small{display:block}.budget-panel label{max-width:300px}.budget-panel .card-head{flex-wrap:wrap}
 
 .chart-modes{display:flex;gap:6px;flex-wrap:wrap}.chart-modes button[aria-pressed=true]{background:var(--goldbg);border-color:#cbb17d;color:#89652b}#economy-chart-card .card-head{flex-wrap:wrap}#economy-chart .chart{min-width:0}
+
+/* Align each rarity heading with the center of its count input. */
+.equipment-counts table{table-layout:fixed;min-width:430px}.equipment-counts th,.equipment-counts td{text-align:center;vertical-align:middle;white-space:normal;width:20%}.equipment-counts th:first-child,.equipment-counts td:first-child{text-align:left;width:20%}.equipment-counts input{width:100%;max-width:80px;min-width:0;margin:0 auto;text-align:center}.equipment-counts th{overflow-wrap:anywhere}.equipment-counts{max-width:100%}
