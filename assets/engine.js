@@ -2,7 +2,7 @@
 'use strict';
 const RANK={C:0,B:1,A:2,S:3},GRADES=['C','B','A','S'];
 const COSTS={magic:5000,rare:10000,unique:30000,epic:50000};
-const PIECES=[{slot:'weapon',count:1,pool:68},{slot:'armor',count:5,pool:38},{slot:'acc',count:3,pool:38}];
+const PIECES=[{slot:'weapon',count:1,pool:100},{slot:'armor',count:5,pool:100},{slot:'acc',count:3,pool:100}];
 const cache=new Map();
 function finite(n,label,min=0){n=Number(n);if(!Number.isFinite(n)||n<min)throw new RangeError(label+' 값을 확인해 주세요.');return n;}
 function normalizeGoals(input){
@@ -117,7 +117,7 @@ function purchaseBox(account,settings){
  account.boxesUsed=(account.boxesUsed||0)+1;return true;
 }
 function runEconomy(s){
- const users=finite(s.users,'유저 수'),days=finite(s.days,'기간',1),saved=finite(s.savedDays,'초기 보유 일수'),samples=finite(s.samples??500,'표본 수',1);
+ const users=finite(s.users,'유저 수'),days=finite(s.days,'기간',1),samples=finite(s.samples??500,'표본 수',1);
  if(!Number.isInteger(days)||!Number.isInteger(samples)||days>730||samples>5000)throw new RangeError('기간은 730일, 표본은 5,000개 이내 정수로 입력해 주세요.');
  const initial=finite(s.initialPct??100,'초기 투자 비율')/100,dailyPct=finite(s.dailyPct??50,'일일 투자 비율')/100,ratio=finite(s.ratio??10,'선호 비율')/100;
  if(initial>1||dailyPct>1||ratio>1||!ratio)throw new RangeError('비율을 0~100% 범위로 입력해 주세요.');
@@ -128,20 +128,23 @@ function runEconomy(s){
  for(let ti=0;ti<s.tiers.length;ti++){
   const t=s.tiers[ti],income=finite(t.income,'일일 수급'),population=users*t.share,scale=population/samples,active=t.active!==false,goals=normalizeGoals(t.goals||[]),qa=qualityAnalysis(goals);
   if(active&&!goals.length)throw new RangeError('등급 목표를 확인해 주세요.');
-  const equipment=equipmentForTier(t);
-  const out={...t,active,equipment,qualityMeanBoxes:9*qa.randomInitialMeanBoxes,dailyEngraving:Array(days).fill(0),population,initialGold:population*income*saved,inflow:population*income*days,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
+  const equipment=equipmentForTier(t),ownedGold=finite(t.initialGold??income*finite(s.savedDays??0,'초기 보유 일수'),'초기 보유 골드');
+  if(ownedGold>Number.MAX_SAFE_INTEGER/100||Math.round(ownedGold*initial*100)+days*Math.round(income*dailyPct*100)>Number.MAX_SAFE_INTEGER)throw new RangeError('초기 보유 골드와 기간 투자 예산이 계산 한도를 초과합니다. 금액이나 기간을 줄여 주세요.');
+  const out={...t,active,equipment,qualityMeanBoxes:9*qa.randomInitialMeanBoxes,dailyEngraving:Array(days).fill(0),population,initialGold:population*ownedGold,inflow:population*income*days,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
   initialGold+=out.initialGold;inflow+=out.inflow;
   if(!active||population===0){tiers.push(out);continue;}
   const configs=PIECES.flatMap(p=>Object.entries(equipment[p.slot]).flatMap(([rarity,count])=>Array.from({length:count},()=>({pool:p.pool,preferred:Math.max(1,Math.round(p.pool*ratio)),cost:costs[rarity],lockMultiplier:s.lockMultiplier??10,probs:s.probs,goals}))));
   configs.forEach(gradeAnalysis);
+  if(configs.some(c=>c.cost*c.lockMultiplier*100>Number.MAX_SAFE_INTEGER)||boxGold*100>Number.MAX_SAFE_INTEGER)throw new RangeError('각인 또는 박스 비용이 계산 한도를 초과합니다.');
   const rng=seeded((s.seed??97531)+ti*1013);
   for(let u=0;u<samples;u++){
-   const jobs=[];for(const config of configs){
+   const jobs=[],participating=qa.active>0;if(participating)out.participants++;
+   for(const config of configs){
     const g=sampleGradeJob(config,rng);g.segments.forEach((seg,i)=>jobs.push({...seg,finish:i===g.segments.length-1?'grade':null}));
+    if(participating)jobs.push({type:'quality',count:rng()<qa.probability?0:geometric(qa.probability,rng),finish:'quality'});
    }
-   const participating=qa.active>0;if(participating){out.participants++;for(let n=0;n<9;n++)jobs.push({type:'quality',count:rng()<qa.probability?0:geometric(qa.probability,rng),finish:'quality'});}
    // Hundredths of gold retain integer-percent accrual at exact purchase boundaries.
-   const a={goldUnits:Math.round(income*saved*initial*100),seraBudget:Infinity,inventory:0,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0};let j=0,paid=0,gradeDone=0,qualityDone=0;
+   const a={goldUnits:Math.round(ownedGold*initial*100),seraBudget:Infinity,inventory:0,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0};let j=0,paid=0,gradeDone=0,qualityDone=0;
    for(let d=0;d<days;d++){
     a.goldUnits+=Math.round(income*dailyPct*100);const before={...a};
     while(j<jobs.length){const job=jobs[j],left=job.count-paid;let take=0;

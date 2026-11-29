@@ -21,9 +21,9 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   assert.ok((await page.textContent('#exp-account')).includes('1개'));
   await page.click('[data-tab="econ"]');await page.click('#run-economy');await page.waitForSelector('#economy-result table');
   assert.ok((await page.textContent('#economy-result')).includes('시스템 골드 회수'));
-  await page.click('[data-tab="calc"]');await page.screenshot({path:'/tmp/engraving-desktop.png',fullPage:true});
+  await page.click('[data-tab="calc"]');await page.screenshot({path:require('node:path').join(process.env.TEST_ARTIFACT_DIR||process.cwd(),'engraving-desktop.png'),fullPage:true});
   await page.reload();await page.click('[data-tab="calc"]');await page.waitForSelector('#calc-grade-0');assert.equal(await page.inputValue('#calc-grade-0'),'C');
-  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/tmp/engraving-mobile.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:require('node:path').join(process.env.TEST_ARTIFACT_DIR||process.cwd(),'engraving-mobile.png'),fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);console.log('Browser: desktop/mobile, saved goals, one lock, all-value adjustment and economy passed.');
  }finally{await browser.close();}

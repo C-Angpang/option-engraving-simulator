@@ -12,7 +12,7 @@ test('default screen exposes all user cohorts and computes aggregate gold and co
  }
  assert.ok((await page.textContent('#period-consumption-rate')).includes('%'));
  assert.ok((await page.textContent('#economy-result')).includes('전체 소비 비중'));
- await page.screenshot({path:'/tmp/engraving-economy-restored.png',fullPage:true});
+ await page.screenshot({path:require('node:path').join(process.env.TEST_ARTIFACT_DIR||process.cwd(),'engraving-economy-restored.png'),fullPage:true});
  await page.click('#open-economy');assert.equal(await page.inputValue('#tier-share-4'),'30');assert.equal(await page.isChecked('#tier-active-4'),false);
  await page.fill('#tier-income-4','100000');await page.fill('#econ-users','1000');await page.fill('#econ-days','7');await page.fill('#econ-samples','10');await page.locator('#economy-form .dialog-foot button.gold').click();
  assert.equal(await page.locator('#economy-dialog').evaluate(e=>e.open),false);assert.ok((await page.textContent('#economy-cohorts')).includes('10만 골드'));
@@ -24,7 +24,7 @@ test('default screen exposes all user cohorts and computes aggregate gold and co
 async function savedPage(change){
  const context=await browser.newContext(),page=await context.newPage();await page.goto(url);
  await page.waitForSelector('#period-gold-spent');
- await page.evaluate(source=>{const saved=JSON.parse(localStorage.getItem('engraving-three-v5'));new Function('saved',source)(saved);localStorage.setItem('engraving-three-v5',JSON.stringify(saved));},change);
+ await page.evaluate(source=>{const saved=JSON.parse(localStorage.getItem('engraving-three-v6'));new Function('saved',source)(saved);localStorage.setItem('engraving-three-v6',JSON.stringify(saved));},change);
  await page.reload();return{context,page};
 }
 test('malformed inactive goals recover without crashing dashboard startup',async()=>{
@@ -45,7 +45,7 @@ test('failed analysis replaces loading results and changed assumptions clear sta
 test('weighted headcounts remain visible and uncovered users have an explicit assumption',async()=>{
  const {context,page}=await savedPage('saved.settings.users=1;saved.settings.samples=10;saved.settings.days=1;saved.settings.tiers[4].share=0;');try{
  await page.waitForSelector('#period-gold-spent');
- assert.ok((await page.textContent('#economy-cohorts tbody tr:first-child')).includes('0.01명'));
+ assert.ok((await page.textContent('#economy-cohorts tbody tr:first-child')).includes('0.001명'));
  assert.ok((await page.textContent('#economy-cohorts')).includes('미분류 0.3명'));
  assert.ok((await page.textContent('#economy-cohorts')).includes('수급 0'));
  assert.ok((await page.textContent('#economy-result')).includes('미분류 0.3명'));
