@@ -101,10 +101,10 @@ function rankSample(config,rng=Math.random,positionRng){
  return{gold:segments.reduce((s,x)=>s+x.count*x.unit,0),segments,ranks,...(physicalRanks?{physicalRanks}:{})};
 }
 function shuffled(a,rng){const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
-function typeConfig(c){const n=c.preferredCount;if(!Number.isInteger(n)||n<1||n>3)throw Error('선호 옵션 목표는 1~3개입니다.');return {...c,goals:Array(n).fill('C'),probs:[1,0,0,0]};}
+function typeConfig(c){const n=c.preferredCount;if(!Number.isInteger(n)||n<1||n>3)throw Error('선호 옵션 목표는 1~3개입니다.');return {...c,goals:['S',...Array(n-1).fill('C')],probs:probabilities(c.probs)};}
 function typeAnalysis(c){return rankAnalysis(typeConfig(c));}
 function typeBudget(c,budget){return rankBudget(typeConfig(c),budget);}
-function sampleTypeJob(c,rng=Math.random){const g=rankSample(typeConfig(c),rng);return {...g,lines:g.ranks.map((r,i)=>({name:String(i),preferred:r>=0,grade:drawGrade(rng,probabilities(c.probs)),quality:1+Math.floor(rng()*5)}))};}
+function sampleTypeJob(c,rng=Math.random){const g=rankSample(typeConfig(c),rng,rng);return {...g,lines:g.physicalRanks.map((r,i)=>({name:String(i),preferred:r>=0,grade:r>=0?GRADES[r]:drawGrade(rng,probabilities(c.probs)),quality:1+Math.floor(rng()*5)}))};}
 function matches(line,g){return RANK[line.grade]>=RANK[g.grade]&&(g.quality===null||line.quality<=g.quality);}
 function matchGoals(lines,goals,wanted,quality=true){
  const gs=normalizeGoals(goals),eligible=lines.map((line,index)=>({line,index})).filter(x=>!wanted||wanted.has(x.line.name));
@@ -123,17 +123,17 @@ function boxPlan({goals,preferredLines,probs=[.5,.3,.15,.05]}){
  const pick=masks=>{for(const g of priority){const i=masks.findIndex(m=>m>>g.i&1);if(i>=0)return i;}return null;};
  const lockedP=new Map();for(const {mask} of dist)if(mask){let p=0;enumerateMasks(dist,preferredLines-1,(rest,w)=>{if(maskMatch([mask,...rest],gs.length))p+=w;});lockedP.set(mask,Math.min(1,p));}
  const events=[];let eventP=0,successP=0,continuation=0;
- enumerateMasks(dist,preferredLines,(masks,p)=>{const done=maskMatch(masks,gs.length),lock=gs.length>1?pick(masks):null;if(done)successP+=p;if(done||lock!==null){let mask=0;if(!done){mask=masks[lock];const q=lockedP.get(mask);if(!q)throw Error('현재 확률로 박스 목표를 달성할 수 없습니다.');continuation+=p*10/q;}events.push({p,mask,done});eventP+=p;}});
+ enumerateMasks(dist,preferredLines,(masks,p)=>{const done=maskMatch(masks,gs.length),lock=gs.length>1?pick(masks):null;if(done)successP+=p;if(done||lock!==null){let mask=0;if(!done){mask=masks[lock];const q=lockedP.get(mask);if(!q)throw Error('현재 확률로 박스 목표를 달성할 수 없습니다.');continuation+=p*5/q;}events.push({p,mask,done});eventP+=p;}});
  if(!successP||!eventP)throw Error('현재 확률로 박스 목표를 달성할 수 없습니다.');
  const fromFailure=(1+continuation)/eventP,plan={goals:gs,preferredLines,dist,lockedP,events,eventP:Math.min(1,eventP),successP:Math.min(1,successP),pick,fromFailure,randomInitialMeanBoxes:Math.max(0,fromFailure-1)};
  if(!Number.isFinite(fromFailure)||fromFailure>1e12)throw Error('예상 박스 소모가 계산 한도(1조 개)를 넘습니다. 목표나 확률을 조정해 주세요.');boxCache.set(key,plan);return plan;
 }
-function boxAnalysis(c){if(!normalizeGoals(c.goals||[]).length)return {randomInitialMeanBoxes:0,meanBoxes:0};const p=boxPlan(c);return {randomInitialMeanBoxes:p.randomInitialMeanBoxes,meanBoxes:p.fromFailure,policy:'조건 한 줄 충족 즉시 한 줄 잠금 · 최적화 정책 아님'};}
+function boxAnalysis(c){if(!normalizeGoals(c.goals||[]).length)return {randomInitialMeanBoxes:0,meanBoxes:0};const ls=c.lines?.filter(l=>l.preferred),p=boxPlan({...c,preferredLines:ls?ls.length:c.preferredLines});let meanBoxes=p.fromFailure;if(ls){const masks=ls.map(l=>maskFor(l,p.goals));if(maskMatch(masks,p.goals.length))meanBoxes=0;else{const lock=p.goals.length>1?p.pick(masks):null;if(lock!==null)meanBoxes=5/p.lockedP.get(masks[lock]);}}return {randomInitialMeanBoxes:p.randomInitialMeanBoxes,meanBoxes,policy:'조건 한 줄 충족 즉시 한 줄 잠금 · 잠금 5개 · 최적화 정책 아님'};}
 function chooseBoxLock(lines,goals,wanted,probs){const ls=lines.map((l,i)=>({l,i})).filter(x=>!wanted||wanted.has(x.l.name)),p=boxPlan({goals,preferredLines:ls.length,probs});if(p.goals.length<2)return null;const j=p.pick(ls.map(x=>maskFor(x.l,p.goals)));return j===null?null:ls[j].i;}
 function sampleBoxJob({goals,lines,probs},rng=Math.random){
  const gs=normalizeGoals(goals||[]);if(!gs.length)return {boxNormalUses:0,boxLockedUses:0,boxesUsed:0};const ls=lines.filter(x=>x.preferred),p=boxPlan({goals:gs,preferredLines:ls.length,probs}),masks=ls.map(l=>maskFor(l,gs));
  let boxNormalUses=0,boxLockedUses=0;if(!maskMatch(masks,gs.length)){const lock=gs.length>1?p.pick(masks):null;if(lock!==null)boxLockedUses=geometric(p.lockedP.get(masks[lock]),rng);else{boxNormalUses=geometric(p.eventP,rng);const event=select(p.events,rng);if(!event.done)boxLockedUses=geometric(p.lockedP.get(event.mask),rng);}}
- const boxesUsed=boxNormalUses+10*boxLockedUses;if(!Number.isSafeInteger(boxesUsed))throw Error('박스 표본 소모가 계산 한도를 초과합니다.');return {boxNormalUses,boxLockedUses,boxesUsed};
+ const boxesUsed=boxNormalUses+5*boxLockedUses;if(!Number.isSafeInteger(boxesUsed))throw Error('박스 표본 소모가 계산 한도를 초과합니다.');return {boxNormalUses,boxLockedUses,boxesUsed};
 }
 function itemsFromEquipment(t,count=3){const e=equipmentForTier(t);return PIECES.flatMap(p=>Object.entries(e[p.slot]).flatMap(([rarity,n])=>Array.from({length:n},()=>({slot:p.slot,rarity,preferredCount:count}))));}
 function validateItems(items){if(!Array.isArray(items)||items.length!==9)throw Error('목표 장비는 총 9부위여야 합니다.');for(const p of PIECES)if(items.filter(x=>x.slot===p.slot).length!==p.count)throw Error('무기 1·방어구 5·장신구 3개를 맞춰 주세요.');for(const x of items)if(!Object.hasOwn(COSTS,x.rarity)||!Number.isInteger(x.preferredCount)||x.preferredCount<1||x.preferredCount>3)throw Error('장비 등급·선호 목표를 확인해 주세요.');return items;}
@@ -152,7 +152,7 @@ function validateSettings(s){
  const integer=(x,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
  for(const [k,min,max] of [['poolSize',3,200],['users',1,1e8],['days',1,730],['samples',1,5000],['initialPct',0,100],['dailyPct',0,100],['lockMultiplier',1,1000],['boxSera',1,1e9]])if(!integer(s[k],min,max))throw Error(k+' 설정 범위를 확인해 주세요.');
  if(!Number.isFinite(s.ratio)||s.ratio<.1||s.ratio>100||Math.abs(s.ratio*10-Math.round(s.ratio*10))>1e-7)throw Error('선호 비율은 0.1~100%, 소수점 한 자리입니다.');probabilities(s.probs);for(const k of Object.keys(COSTS))if(!integer(s.costs[k],1,1e10))throw Error('각인 비용을 확인해 주세요.');
- if(!Array.isArray(s.tiers)||!s.tiers.length||s.tiers.length>10)throw Error('유저층 설정을 확인해 주세요.');let share=0;for(const t of s.tiers){if(typeof t.name!=='string'||t.name.length>40||!Number.isFinite(t.share)||t.share<0||t.share>1||!integer(t.initialGold,0,1e12)||!integer(t.income,0,1e10))throw Error('유저층 인원·금액을 확인해 주세요.');share+=t.share;validateItems(t.items);const goals=normalizeGoals(t.boxGoals||[]);if(t.active!==false){for(const x of t.items){typeAnalysis({pool:s.poolSize,preferred:Math.max(1,Math.round(s.poolSize*s.ratio/100)),preferredCount:x.preferredCount,cost:s.costs[x.rarity],lockMultiplier:s.lockMultiplier});if(goals.length>x.preferredCount)throw Error(t.name+': 박스 목표 줄 수가 장비의 선호 목표 개수보다 많습니다.');if(goals.length)boxAnalysis({goals,preferredLines:x.preferredCount,probs:s.probs});}}}if(share>1+1e-9)throw Error('유저층 비중 합계는 100% 이하여야 합니다.');return s;
+ if(!Array.isArray(s.tiers)||!s.tiers.length||s.tiers.length>10)throw Error('유저층 설정을 확인해 주세요.');let share=0;for(const t of s.tiers){if(typeof t.name!=='string'||t.name.length>40||!Number.isFinite(t.share)||t.share<0||t.share>1||!integer(t.initialGold,0,1e12)||!integer(t.income,0,1e10))throw Error('유저층 인원·금액을 확인해 주세요.');share+=t.share;validateItems(t.items);const goals=normalizeGoals(t.boxGoals||[]);if(t.active!==false){for(const x of t.items){typeAnalysis({pool:s.poolSize,preferred:Math.max(1,Math.round(s.poolSize*s.ratio/100)),preferredCount:x.preferredCount,cost:s.costs[x.rarity],lockMultiplier:s.lockMultiplier,probs:s.probs});if(goals.length>x.preferredCount)throw Error(t.name+': 박스 목표 줄 수가 장비의 선호 목표 개수보다 많습니다.');if(goals.length)boxAnalysis({goals,preferredLines:x.preferredCount,probs:s.probs});}}}if(share>1+1e-9)throw Error('유저층 비중 합계는 100% 이하여야 합니다.');return s;
 }
 function runEconomy(s){
  validateSettings(s);const {users,days,samples}=s,tiers=[],daily=Array.from({length:days},()=>({engravingGold:0}));let initialGold=0,inflow=0;
@@ -168,12 +168,12 @@ function runEconomy(s){
      out.engravingGold+=spent*scale;out.dailyEngraving[d]+=spent*scale;daily[d].engravingGold+=spent*scale;
     }
     // Unlimited sera/time: all-nine finishers use boxes on all pieces; otherwise
-    // the deadline permits only the last completed piece, never the unfinished one.
-    if(goals.length){const targets=item===9?jobs.map((_,i)=>i):item>0?[item-1]:[];for(const i of targets){const box=sampleBoxJob({goals,lines:jobs[i].lines,probs:s.probs},brng);out.boxNormalUses+=box.boxNormalUses*scale;out.boxLockedUses+=box.boxLockedUses*scale;out.boxItemCompletion[i]++;}}
+    // the deadline includes every completed piece, never an unfinished one.
+    if(goals.length){const targets=Array.from({length:item},(_,i)=>i);for(const i of targets){const box=sampleBoxJob({goals,lines:jobs[i].lines,probs:s.probs},brng);out.boxNormalUses+=box.boxNormalUses*scale;out.boxLockedUses+=box.boxLockedUses*scale;out.boxItemCompletion[i]++;}}
     if(item===9){out.gradeCompletion++;if(goals.length)out.boxCompletion++;}
    }out.gradeCompletion/=samples;if(goals.length)out.boxCompletion/=samples;out.itemCompletion=out.itemCompletion.map(n=>n/samples);out.boxItemCompletion=out.boxItemCompletion.map(n=>n/samples);
   }
-  out.boxesUsed=out.boxNormalUses+10*out.boxLockedUses;out.seraSpent=out.boxesUsed*s.boxSera;out.goldSpent=out.engravingGold;out.perUserGold=population?out.goldSpent/population:0;out.personalConsumptionRate=t.initialGold+t.income*days?out.perUserGold/(t.initialGold+t.income*days):null;tiers.push(out);
+  out.boxesUsed=out.boxNormalUses+5*out.boxLockedUses;out.seraSpent=out.boxesUsed*s.boxSera;out.goldSpent=out.engravingGold;out.perUserGold=population?out.goldSpent/population:0;out.personalConsumptionRate=t.initialGold+t.income*days?out.perUserGold/(t.initialGold+t.income*days):null;tiers.push(out);
  }
  const engravingGold=tiers.reduce((n,t)=>n+t.engravingGold,0),boxesUsed=tiers.reduce((n,t)=>n+t.boxesUsed,0);for(const t of tiers)t.spendingShare=engravingGold?t.engravingGold/engravingGold:0;
  return {tiers,daily,days,users,samples,engravingGold,goldSpent:engravingGold,periodGoldSpent:engravingGold,firstDayGoldSpent:daily[0].engravingGold,initialGold,inflow,totalSupply:initialGold+inflow,boxesUsed,seraSpent:boxesUsed*s.boxSera,boxNormalUses:tiers.reduce((n,t)=>n+t.boxNormalUses,0),boxLockedUses:tiers.reduce((n,t)=>n+t.boxLockedUses,0),firstDayConsumptionRate:initialGold?daily[0].engravingGold/initialGold:null,periodConsumptionRate:inflow?engravingGold/inflow:null,totalSupplyConsumptionRate:initialGold+inflow?engravingGold/(initialGold+inflow):null};
