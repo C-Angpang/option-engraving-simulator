@@ -98,15 +98,45 @@ function equipmentForTier(t){
 }
 function geometric(p,rng){if(p>=1)return 1;return 1+Math.floor(Math.log(Math.max(Number.MIN_VALUE,Math.min(1-Number.EPSILON,rng())))/Math.log1p(-p));}
 function select(outcomes,rng){let r=rng()*outcomes.reduce((a,x)=>a+x.p,0);for(const x of outcomes){r-=x.p;if(r<=0)return x;}return outcomes[outcomes.length-1];}
-function sampleGradeJob(config,rng=Math.random){
+function sampleGradeJob(config,rng=Math.random,positionRng){
  const a=gradeAnalysis(config);if(!a.goals.length)return{gold:0,segments:[],ranks:[-1,-1,-1]};
  const segments=a.held?[]:[{count:geometric(a.unlockedProbability,rng),unit:a.cost,type:'engraving'}];let ranks=a.held?[a.goal[0],-1,-1]:select(a.first,rng).ranks;
- if(!ranksMeet(ranks,a.goal)){segments.push({count:geometric(a.lockedProbability,rng),unit:a.cost*a.lockMultiplier,type:'engraving'});ranks=[ranks[0],...select(a.second,rng).ranks].sort((a,b)=>b-a);}
- return{gold:segments.reduce((s,x)=>s+x.count*x.unit,0),segments,ranks};
+ let physicalRanks=positionRng?shuffled(ranks,positionRng):null;
+ if(!ranksMeet(ranks,a.goal)){
+  segments.push({count:geometric(a.lockedProbability,rng),unit:a.cost*a.lockMultiplier,type:'engraving'});const second=select(a.second,rng).ranks;
+  if(physicalRanks){const lock=physicalRanks.indexOf(ranks[0]),others=shuffled(second,positionRng);let j=0;physicalRanks=physicalRanks.map((r,i)=>i===lock?r:others[j++]);}
+  ranks=[ranks[0],...second].sort((a,b)=>b-a);
+ }
+ return{gold:segments.reduce((s,x)=>s+x.count*x.unit,0),segments,ranks,...(physicalRanks?{physicalRanks}:{})};
 }
 function qualityAnalysis(input){
  const goals=normalizeGoals(input),active=goals.filter(x=>x.quality!==null),p=active.reduce((s,x)=>s*x.quality/10,1);
  return{probability:p,meanBoxes:active.length?1/p:0,randomInitialMeanBoxes:active.length?(1-p)/p:0,active:active.length};
+}
+function validateSecondGoals(first,second=[]){
+ const a=normalizeGoals(first),b=normalizeGoals(second);
+ if(b.length&&(b.length<a.length||a.some((g,i)=>RANK[b[i].grade]<RANK[g.grade]||(g.quality!==null&&(b[i].quality===null||b[i].quality>g.quality)))))throw new RangeError('2차 목표는 1차의 옵션 수·최소 등급·수치 목표를 유지하거나 높여 주세요.');
+ return b;
+}
+function stateOrder(state){return [0,1,2].sort((a,b)=>state.ranks[b]-state.ranks[a]||a-b);}
+function stateMeetsQuality(state,goals){const order=stateOrder(state);return goals.every((g,i)=>state.ranks[order[i]]>=RANK[g.grade]&&(g.quality===null||state.qualities[order[i]]<=g.quality));}
+function successfulQualities(state,goals,rng){
+ const bounds=[10,10,10],order=stateOrder(state);goals.forEach((g,i)=>{bounds[order[i]]=g.quality??10;});
+ return {...state,qualities:bounds.map(n=>1+Math.floor(rng()*n))};
+}
+function shuffled(ranks,rng){const out=[...ranks];for(let i=out.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
+function sampleUpgradeJob(config,state,rng=Math.random,qualityRng=rng){
+ const a=gradeAnalysis(config),order=stateOrder(state);
+ if(ranksMeet(order.map(i=>state.ranks[i]),a.goal))return{gold:0,segments:[],state:{ranks:[...state.ranks],qualities:[...state.qualities]}};
+ const lock=order[0];let segments,next;
+ if(state.ranks[lock]>=a.goal[0]){
+  segments=[{count:geometric(a.lockedProbability,rng),unit:a.cost*a.lockMultiplier,type:'engraving'}];
+  const others=shuffled(select(a.second,rng).ranks,qualityRng);let j=0;
+  next={ranks:state.ranks.map((r,i)=>i===lock?r:others[j++]),qualities:state.qualities.map((q,i)=>i===lock?q:1+Math.floor(qualityRng()*10))};
+ }else{
+  const g=sampleGradeJob(config,rng,qualityRng);segments=g.segments;next={ranks:g.physicalRanks,qualities:[0,1,2].map(()=>1+Math.floor(qualityRng()*10))};
+ }
+ return{gold:segments.reduce((n,s)=>n+s.count*s.unit,0),segments,state:next};
 }
 function purchaseBox(account,settings){
  if(!['sera','auction'].includes(settings.route))throw new RangeError('박스 구매 경로를 선택해 주세요.');
@@ -127,45 +157,61 @@ function runEconomy(s){
  if(!['sera','auction'].includes(route))throw new RangeError('박스 구매 경로를 확인해 주세요.');
  const totals={engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0},daily=Array.from({length:days},()=>({...totals})),tiers=[];let initialGold=0,inflow=0;
  for(let ti=0;ti<s.tiers.length;ti++){
-  const t=s.tiers[ti],income=finite(t.income,'일일 수급'),population=users*t.share,scale=population/samples,active=t.active!==false,goals=normalizeGoals(t.goals||[]),qa=qualityAnalysis(goals);
+  const t=s.tiers[ti],income=finite(t.income,'일일 수급'),population=users*t.share,scale=population/samples,active=t.active!==false,goals=normalizeGoals(t.goals||[]),qa=qualityAnalysis(goals),secondGoals=validateSecondGoals(goals,t.secondGoals||[]);
   if(active&&!goals.length)throw new RangeError('등급 목표를 확인해 주세요.');
   const equipment=equipmentForTier(t),ownedGold=finite(t.initialGold??income*finite(s.savedDays??0,'초기 보유 일수'),'초기 보유 골드');
   if(ownedGold>Number.MAX_SAFE_INTEGER/100||Math.round(ownedGold*initial*100)+days*Math.round(income*dailyPct*100)>Number.MAX_SAFE_INTEGER)throw new RangeError('초기 보유 골드와 기간 투자 예산이 계산 한도를 초과합니다. 금액이나 기간을 줄여 주세요.');
   const out={...t,active,equipment,qualityMeanBoxes:9*qa.randomInitialMeanBoxes,dailyEngraving:Array(days).fill(0),population,initialGold:population*ownedGold,inflow:population*income*days,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,gradeCompletion:0,qualityCompletion:null,participants:0,qualityFinished:0};
+  out.stages=[goals,...(secondGoals.length?[secondGoals]:[])].map(goals=>({goals,started:0,completion:0,gradeCompletion:0,qualityCompletion:null,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0,goldSpent:0,perUserGold:0,plannedBoxes:0}));
   initialGold+=out.initialGold;inflow+=out.inflow;
   if(!active||population===0){tiers.push(out);continue;}
   const configs=PIECES.flatMap(p=>Object.entries(equipment[p.slot]).flatMap(([rarity,count])=>Array.from({length:count},()=>({pool:poolSize,preferred:Math.max(1,Math.round(poolSize*ratio)),cost:costs[rarity],lockMultiplier:s.lockMultiplier??10,probs:s.probs,goals}))));
   configs.forEach(gradeAnalysis);
+  if(secondGoals.length)configs.forEach(c=>gradeAnalysis({...c,goals:secondGoals}));
   if(configs.some(c=>c.cost*c.lockMultiplier*100>Number.MAX_SAFE_INTEGER)||boxGold*100>Number.MAX_SAFE_INTEGER)throw new RangeError('각인 또는 박스 비용이 계산 한도를 초과합니다.');
-  const rng=seeded((s.seed??97531)+ti*1013);
+  const rng=seeded((s.seed??97531)+ti*1013),stateRng=seeded((s.seed??97531)+ti*1013+7919),upgradeRng=seeded((s.seed??97531)+ti*1013+104729);
   for(let u=0;u<samples;u++){
-   const jobs=[],participating=qa.active>0;if(participating)out.participants++;
+   const jobs=[],states=[],participating=qa.active>0;if(participating)out.participants++;
    for(const config of configs){
-    const g=sampleGradeJob(config,rng);g.segments.forEach((seg,i)=>jobs.push({...seg,finish:i===g.segments.length-1?'grade':null}));
-    if(participating)jobs.push({type:'quality',count:rng()<qa.probability?0:geometric(qa.probability,rng),finish:'quality'});
+    const g=sampleGradeJob(config,rng,stateRng);g.segments.forEach((seg,i)=>jobs.push({...seg,stage:0,finish:i===g.segments.length-1?'grade':null}));
+    if(participating){const count=rng()<qa.probability?0:geometric(qa.probability,rng);jobs.push({type:'quality',stage:0,count,finish:'quality'});out.stages[0].plannedBoxes+=count/samples;}
+    states.push(successfulQualities({ranks:g.physicalRanks},goals,stateRng));
+   }
+   jobs.push({type:'marker',count:0,stage:0,finish:'stage'});
+   if(secondGoals.length){
+    const qb=qualityAnalysis(secondGoals);
+    configs.forEach((c,i)=>{const g=sampleUpgradeJob({...c,goals:secondGoals},states[i],upgradeRng,stateRng);
+     g.segments.forEach(seg=>jobs.push({...seg,stage:1}));jobs.push({type:'marker',count:0,stage:1,finish:'grade'});
+     if(qb.active){const count=stateMeetsQuality(g.state,secondGoals)?0:geometric(qb.probability,upgradeRng);jobs.push({type:'quality',count,stage:1,finish:'quality'});out.stages[1].plannedBoxes+=count/samples;}
+    });
+    jobs.push({type:'marker',count:0,stage:1,finish:'stage'});
    }
    // Hundredths of gold retain integer-percent accrual at exact purchase boundaries.
-   const a={goldUnits:Math.round(ownedGold*initial*100),seraBudget:Infinity,inventory:0,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0};let j=0,paid=0,gradeDone=0,qualityDone=0;
+   const a={goldUnits:Math.round(ownedGold*initial*100),seraBudget:Infinity,inventory:0,engravingGold:0,auctionGold:0,seraSpent:0,boxesUsed:0};let j=0,paid=0;const gradeDone=[0,0],qualityDone=[0,0];out.stages[0].started++;
    for(let d=0;d<days;d++){
     a.goldUnits+=Math.round(income*dailyPct*100);const before={...a};
-    while(j<jobs.length){const job=jobs[j],left=job.count-paid;let take=0;
+    while(j<jobs.length){const job=jobs[j],left=job.count-paid,prior={...a};let take=0;
      if(job.type==='engraving'){
       take=Math.min(left,Math.floor(a.goldUnits/(job.unit*100)));a.goldUnits-=take*job.unit*100;a.engravingGold+=take*job.unit;
-     }else{
+     }else if(job.type==='quality'){
       const free=Math.min(left,a.inventory);a.inventory-=free;take+=free;
       const key=route==='auction'?'goldUnits':'seraBudget',price=route==='auction'?boxGold:boxSera,budgetPrice=route==='auction'?price*100:price,paidBoxes=Math.min(left-free,Math.floor(a[key]/budgetPrice));
       take+=paidBoxes;a[key]-=paidBoxes*budgetPrice;a[route==='auction'?'auctionGold':'seraSpent']+=paidBoxes*price;a.boxesUsed+=take;
      }
+     for(const k of Object.keys(totals))out.stages[job.stage][k]+=(a[k]-prior[k])*scale;
      paid+=take;if(paid<job.count)break;
-     if(job.finish==='grade')gradeDone++;if(job.finish==='quality')qualityDone++;j++;paid=0;
+     if(job.finish==='grade')gradeDone[job.stage]++;if(job.finish==='quality')qualityDone[job.stage]++;
+     if(job.finish==='stage'){out.stages[job.stage].completion++;if(out.stages[job.stage+1])out.stages[job.stage+1].started++;}j++;paid=0;
     }
     for(const key of Object.keys(totals)){const amount=(a[key]-before[key])*scale;out[key]+=amount;daily[d][key]+=amount;if(key==='engravingGold')out.dailyEngraving[d]+=amount;}
    }
-   if(gradeDone===9)out.gradeCompletion++;
-   if(participating&&qualityDone===9)out.qualityFinished++;
+   if(gradeDone[0]===9)out.gradeCompletion++;
+   if(participating&&qualityDone[0]===9)out.qualityFinished++;
+   out.stages.forEach((stage,i)=>{if(gradeDone[i]===9)stage.gradeCompletion++;});
   }
   out.qualityCompletion=out.participants>0?out.qualityFinished/out.participants:null;
   out.gradeCompletion/=samples;
+  out.stages.forEach(stage=>{stage.started/=samples;stage.completion/=samples;stage.gradeCompletion/=samples;stage.qualityCompletion=qualityAnalysis(stage.goals).active?stage.completion:null;stage.goldSpent=stage.engravingGold+stage.auctionGold;stage.perUserGold=stage.goldSpent/population;});
   for(const key of Object.keys(totals))totals[key]+=out[key];tiers.push(out);
  }
  const goldSpent=totals.engravingGold+totals.auctionGold,totalSupply=initialGold+inflow,firstDayGoldSpent=daily[0].engravingGold+daily[0].auctionGold;
@@ -174,5 +220,5 @@ function runEconomy(s){
   firstDayConsumptionRate:initialGold?firstDayGoldSpent/initialGold:null,periodConsumptionRate:inflow?goldSpent/inflow:null,
   totalSupplyConsumptionRate:totalSupply?goldSpent/totalSupply:null,systemRemovalRate:inflow?totals.engravingGold/inflow:null};
 }
-return{RANK,GRADES,COSTS,PIECES,normalizeGoals,assignGoals,meetsGrades,meetsQuality,seeded,rollEngraving,rollQuality,gradeAnalysis,sampleGradeJob,qualityAnalysis,purchaseBox,geometric,finite,runEconomy,budgetAnalysis,equipmentFromMix,equipmentForTier};
+return{RANK,GRADES,COSTS,PIECES,normalizeGoals,assignGoals,meetsGrades,meetsQuality,seeded,rollEngraving,rollQuality,gradeAnalysis,sampleGradeJob,sampleUpgradeJob,validateSecondGoals,qualityAnalysis,purchaseBox,geometric,finite,runEconomy,budgetAnalysis,equipmentFromMix,equipmentForTier};
 });

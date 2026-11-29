@@ -24,7 +24,7 @@ test('budget comparison exposes nineteen unordered targets and full-goal box dem
 });
 test('legacy percent settings migrate without losing goals or income and ignore old box restrictions',async()=>{
  const {context,page}=await fresh();try{
- await page.evaluate(()=>{const v=JSON.parse(localStorage.getItem('engraving-three-v6')),t=v.settings.tiers[2];t.income=123456;t.rarity='mixed';delete t.equipment;t.rarityMix={magic:0,rare:50,unique:50,epic:0};t.goals=[{grade:'B',quality:3}];t.participation=0;t.seraBudget=0;t.inventory=999;localStorage.setItem('engraving-three-v6',JSON.stringify(v));});
+ await page.evaluate(()=>{const v=JSON.parse(localStorage.getItem('engraving-three-v6')),t=v.settings.tiers[2];delete t.secondGoals;t.income=123456;t.rarity='mixed';delete t.equipment;t.rarityMix={magic:0,rare:50,unique:50,epic:0};t.goals=[{grade:'B',quality:3}];t.participation=0;t.seraBudget=0;t.inventory=999;localStorage.setItem('engraving-three-v6',JSON.stringify(v));});
  await page.reload();await page.waitForSelector('#period-gold-spent');
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('engraving-three-v6')).settings.tiers[2]);assert.equal(saved.income,123456);assert.equal(saved.goals[0].grade,'B');assert.ok(saved.equipment);assert.equal(saved.rarityMix,undefined);assert.equal(saved.participation,undefined);assert.equal(saved.seraBudget,undefined);assert.equal(saved.inventory,undefined);
  }finally{await context.close();}

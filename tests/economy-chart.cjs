@@ -4,7 +4,7 @@ before(async()=>browser=await chromium.launch({executablePath:process.env.CHROMI
 async function fresh(){const context=await browser.newContext(),page=await context.newPage();await page.goto(url);await page.waitForSelector('#period-gold-spent');return{context,page};}
 test('chart omits auction transfers and stacked cohorts sum to the same cumulative engraving total',async()=>{
  const {context,page}=await fresh();try{
- await page.evaluate(()=>{const v=JSON.parse(localStorage.getItem('engraving-three-v6'));Object.assign(v.settings,{users:100,days:5,savedDays:1,ratio:100,lockMultiplier:1,costs:{magic:1,rare:1,unique:1,epic:1},route:'auction',boxGold:25,samples:10});for(const t of v.settings.tiers){t.income=100;t.initialGold=100;if(t.active!==false)t.goals=[{grade:'C',quality:1}];}localStorage.setItem('engraving-three-v6',JSON.stringify(v));});
+ await page.evaluate(()=>{const v=JSON.parse(localStorage.getItem('engraving-three-v6'));Object.assign(v.settings,{users:100,days:5,savedDays:1,ratio:100,lockMultiplier:1,costs:{magic:1,rare:1,unique:1,epic:1},route:'auction',boxGold:25,samples:10});for(const t of v.settings.tiers){t.secondGoals=[];t.income=100;t.initialGold=100;if(t.active!==false)t.goals=[{grade:'C',quality:1}];}localStorage.setItem('engraving-three-v6',JSON.stringify(v));});
  await page.reload();await page.waitForSelector('#period-gold-spent');
  const expected=await page.evaluate(()=>{const r=Engraving.runEconomy(JSON.parse(localStorage.getItem('engraving-three-v6')).settings);return{engraving:r.engravingGold,auction:r.auctionGold};});assert.ok(expected.auction>0);
  assert.equal(await page.locator('#economy-chart svg polyline').count(),1);assert.equal((await page.textContent('#economy-chart-card')).includes('경매장'),false);
