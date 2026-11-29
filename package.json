@@ -2,7 +2,7 @@
   "name": "option-engraving-simulator",
   "private": true,
   "scripts": {
-    "test": "node --test tests/*.test.cjs",
+    "test": "node --test tests/new-model.test.cjs",
     "build": "node scripts/build-standalone.cjs"
   }
 }

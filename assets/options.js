@@ -22,6 +22,6 @@ const conditions=[['',''],['건강한 ','HP 70% 이상일 때 '],['위기의 ','
 const additions=conditions.flatMap(([prefix,condition])=>stats.map(([name,label,unit,min,max])=>({name:prefix+name,desc:condition+label+' (기획 수치)',effect:{label,unit,min,max:unit==='%'?max:Math.max(max,min+9),condition,precision:unit==='%'?2:0}})));
 const catalogs=Object.fromEntries(Object.entries(original).map(([slot,base])=>[slot,base.concat(additions.filter(o=>!base.some(b=>b.name===o.name))).slice(0,200)]));
 window.makeOptionPools=function(count=80){if(!Number.isInteger(count)||count<3||count>200)throw new RangeError('옵션 후보 수는 3~200개 정수로 입력해 주세요.');return Object.fromEntries(Object.entries(catalogs).map(([slot,list])=>[slot,list.slice(0,count)]));};
-window.optionDescription=function(line){if(!line.effect)return line.desc;const e=line.effect,factor={C:1,B:2,A:3,S:4}[line.grade]||1,value=(e.max-(e.max-e.min)*(Math.max(1,Math.min(10,line.quality||1))-1)/9)*factor;return e.condition+e.label+' '+value.toLocaleString('ko-KR',{maximumFractionDigits:e.precision})+e.unit;};
+window.optionDescription=function(line){if(!line.effect)return line.desc;const e=line.effect,factor={C:1,B:2,A:3,S:4}[line.grade]||1,value=(e.max-(e.max-e.min)*(Math.max(1,Math.min(5,line.quality||1))-1)/4)*factor;return e.condition+e.label+' '+value.toLocaleString('ko-KR',{maximumFractionDigits:e.precision})+e.unit;};
 window.OPTION_POOLS=window.makeOptionPools(80);
 })();
